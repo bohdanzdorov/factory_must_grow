@@ -71,10 +71,16 @@ export function commandsModel(db: DbClient) {
       return count > 0;
     },
 
-    // Whether the machine has an open (PENDING or DELIVERED) command of this type.
-    async hasOpen(machineId: string, type: CommandType): Promise<boolean> {
+    // Whether the machine has an open (PENDING or DELIVERED) command of this type. With
+    // `jobId`, only one whose payload names that job.
+    async hasOpen(machineId: string, type: CommandType, jobId?: string): Promise<boolean> {
       const count = await db.command.count({
-        where: { machineId, type, status: { in: OPEN_COMMAND_STATUSES } },
+        where: {
+          machineId,
+          type,
+          status: { in: OPEN_COMMAND_STATUSES },
+          ...(jobId === undefined ? {} : { payload: { path: ['jobId'], equals: jobId } }),
+        },
       });
       return count > 0;
     },

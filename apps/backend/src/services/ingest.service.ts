@@ -15,6 +15,11 @@ import { logger } from '../config/logger.js';
 import { HttpError } from '../errors/http-error.js';
 import { toMachineCommand } from '../mappers/command.mapper.js';
 import { requestBlockedOrderRetry } from '../operations/blocked-orders.js';
+import {
+  handleJobCancelled,
+  handleJobCompleted,
+  handleJobStarted,
+} from '../operations/job-events.js';
 import { handleMachineFailure } from '../operations/machine-failure.js';
 import { handleMachineRecovery } from '../operations/machine-recovery.js';
 
@@ -74,7 +79,8 @@ export async function recordHeartbeat(
 }
 
 // Stores the event once, acknowledges the command it confirms, and, if it is the newest event
-// from the machine so far, applies what it means: MACHINE_FAILURE marks the machine ERROR,
+// from the machine so far, applies what it means: job events move the job, its order and the
+// machine on (operations/job-events.ts), MACHINE_FAILURE marks the machine ERROR, and
 // MACHINE_RESET brings it back.
 export async function receiveEvent(
   machineId: string,
@@ -118,23 +124,34 @@ export async function receiveEvent(
         return done('STALE');
       }
 
-      // 5. Apply the event's news. Job events (JOB_STARTED, JOB_COMPLETED) come later.
+      // 5. Apply the event's news.
+      const { jobId } = event.payload;
+      if (event.type === 'JOB_STARTED') {
+        // The job is in production, and so is its order.
+        await handleJobStarted(tx, machineId, jobId);
+        return done('STORED');
+      }
+      if (event.type === 'JOB_COMPLETED') {
+        // The job and its order are done, and the machine is free for its next job.
+        await handleJobCompleted(tx, machineId, jobId);
+        return done('STORED');
+      }
+      if (event.type === 'JOB_CANCELLED') {
+        // Usually confirms our CANCEL_JOB; a job that was still running gets rerouted.
+        return done('STORED', await handleJobCancelled(tx, machineId, jobId));
+      }
       if (event.type === 'MACHINE_FAILURE') {
         // Marks the machine ERROR and frees its work; its orders wait to be rerouted.
         return done('STORED', await handleMachineFailure(tx, machineId, { type: 'REPORTED' }));
       }
-      if (event.type === 'MACHINE_RESET') {
-        // Brings a broken machine back.
-        return done('STORED', await handleMachineRecovery(tx, machineId, { type: 'RESET' }));
-      }
-
-      return done('STORED');
+      // MACHINE_RESET, the only type left: brings a broken machine back.
+      return done('STORED', await handleMachineRecovery(tx, machineId, { type: 'RESET' }));
     },
     { machineId, eventId: event.eventId },
   );
 
-  // A failure leaves orders waiting for a new machine, and a reset may make room for blocked
-  // orders: both are rerouted in the background, after this transaction is saved.
+  // A failure or a stopped job leaves orders waiting for a new machine, and a reset may make
+  // room for blocked orders: they are rerouted in the background, after this is saved.
   if (retryBlocked) requestBlockedOrderRetry();
   return response;
 }

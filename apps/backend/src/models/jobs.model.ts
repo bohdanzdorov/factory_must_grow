@@ -15,7 +15,8 @@ export interface NewJob {
 // job_no_overlap constraint in prisma/migrations/*_add_job_no_overlap/migration.sql.
 export const ACTIVE_JOB_STATUSES: JobStatus[] = ['PLANNED', 'RUNNING'];
 
-export type ActiveJobOnMachine = Job & {
+// A job with its decision's id and status and its order's id.
+export type JobWithDecision = Job & {
   routingDecision: { id: string; status: RoutingDecisionStatus; orderId: string };
 };
 
@@ -42,7 +43,7 @@ export function jobsModel(db: DbClient) {
 
     // The machine's active jobs (PLANNED or RUNNING), each with its decision's id and status
     // and its order's id, oldest planned start first. Used when the machine fails.
-    findActiveOnMachine(machineId: string): Promise<ActiveJobOnMachine[]> {
+    findActiveOnMachine(machineId: string): Promise<JobWithDecision[]> {
       return db.job.findMany({
         where: { machineId, status: { in: ACTIVE_JOB_STATUSES } },
         include: { routingDecision: { select: { id: true, status: true, orderId: true } } },
@@ -62,6 +63,23 @@ export function jobsModel(db: DbClient) {
         },
         orderBy: [{ plannedStart: 'asc' }, { id: 'asc' }],
       });
+    },
+
+    // The job with its decision's id and status and its order's id, or null.
+    findWithDecision(id: string): Promise<JobWithDecision | null> {
+      return db.job.findUnique({
+        where: { id },
+        include: { routingDecision: { select: { id: true, status: true, orderId: true } } },
+      });
+    },
+
+    // Moves the job from `from` to `to`, only if it is still `from`; returns whether it did.
+    async changeStatus(id: string, from: JobStatus, to: JobStatus): Promise<boolean> {
+      const { count } = await db.job.updateMany({
+        where: { id, status: from },
+        data: { status: to },
+      });
+      return count === 1;
     },
 
     // Moves the job to `to` if it is still active (PLANNED or RUNNING); returns whether it did.

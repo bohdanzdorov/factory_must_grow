@@ -167,7 +167,28 @@ A `START_JOB` is queued only if:
 - Only events use `seq`. Heartbeats do not, so a retried event cannot look stale because heartbeats moved the counter on.
 - Events are sent in order.
 - The simulator starts `seq` from `Date.now()`, so events after a restart are not treated as stale.
-- Events for a job that is no longer `RUNNING` are stored but change nothing. `JOB_CANCELLED` usually arrives for a job the backend has already `RELEASED`; it only acknowledges the command and frees the machine.
+- Events for a job the machine doesn't have (another machine's, or an unknown id) are stored but change nothing.
+
+### Job events
+
+What `JOB_STARTED`, `JOB_COMPLETED` and `JOB_CANCELLED` do (`operations/job-events.ts`). Only the newest event from a machine is applied; duplicates and stale events stop before this.
+
+| Event           | The job is…                  | Then                                                                     |
+| --------------- | ---------------------------- | ------------------------------------------------------------------------ |
+| `JOB_STARTED`   | `PLANNED`, decision approved | job `RUNNING`, order `IN_PRODUCTION`, machine `IDLE` → `RUNNING`         |
+| `JOB_STARTED`   | `RELEASED` or `CANCELLED`    | a `CANCEL_JOB` is queued if none is open: the work is now elsewhere      |
+| `JOB_COMPLETED` | `RUNNING`                    | job `COMPLETE`, order `COMPLETE`, machine `RUNNING` → `IDLE`             |
+| `JOB_COMPLETED` | `PLANNED`, decision approved | the same, and its `START_JOB` is confirmed: its `JOB_STARTED` was stale  |
+| `JOB_COMPLETED` | `RELEASED`                   | nothing: a late completion, and the job that counts is the new one       |
+| `JOB_CANCELLED` | `RUNNING`                    | job `RELEASED`, order `BLOCKED` and rerouted, machine `RUNNING` → `IDLE` |
+| `JOB_CANCELLED` | anything else                | nothing beyond confirming the `CANCEL_JOB`                               |
+
+- **The machine becomes `RUNNING` with its job**, so the dispatcher sends its next job only after `JOB_COMPLETED` (see "Dispatcher").
+- **A late completion changes nothing.** A machine that went silent mid-job may finish it anyway. By then its job is `RELEASED` and the order is rerouted, or already running on another machine; completing the old job would mark the order `COMPLETE` while the new machine is still making it.
+- **A completion whose start was missed still counts.** It happens only when `JOB_STARTED` arrived after `JOB_COMPLETED` and was ignored as stale. The work is done, so the job counts as started and then completed, and its `START_JOB` is confirmed so it isn't resent forever.
+- **A job stopped mid-run is rerouted.** `JOB_CANCELLED` for a job the backend thinks is running (a reset during the job, say) means the work is lost. The job is `RELEASED` and the order `BLOCKED` with "Job … was stopped on machine … before it finished.", and the blocked-order retry reroutes it, as after a failure.
+- **No extra lock is needed.** The event already holds the machine's row (the stale check), and a failure of that machine, the only other thing that changes these jobs, needs that row too.
+- **A surprising state is logged, not thrown.** If an order can't make the move (the state machine refuses it), nothing changes and an error is logged. Throwing would answer 500, and the machine would resend the event forever, with its later events stuck behind it.
 
 ### Duplicate and stale events (rules 6 and 7)
 
@@ -175,7 +196,7 @@ A `START_JOB` is queued only if:
 - **Stale:** a new event whose `seq` is lower than or equal to `Machine.lastSeq`, the highest `seq` processed for that machine. A newer event overtook it on the way, so its news is out of date. Equal counts as stale: two different events should never share a `seq`, and if they do, the second must not win.
 - **Every event is two things: a receipt and news.** The receipt says "I received this command". The news says "this happened to the machine". A stale event's receipt is still true, so it acknowledges its command; its news is out of date, so it changes no state. Without the receipt, a command whose only confirmation arrived late would stay open and be resent forever, and the simulator, which skips commands it has already seen, would never confirm it again.
 - **Stale events are stored, flagged `stale`**, not rejected. They stay visible in the event log, and a resend of one is caught as a duplicate. A 4xx would be wrong: a 400 says the event is invalid when it is only late, and any other error makes the machine retry it forever.
-- **The newest-or-stale check is one conditional update:** `UPDATE machine SET last_seq = seq WHERE id = … AND last_seq < seq`. One changed row means newest. Reading `lastSeq` and comparing in code would let two events processed at the same moment both count as newest. When it changes the row, the row stays locked until the transaction ends, so a machine's events are processed one after another, which the event effects in W3-04 and W3-10 rely on.
+- **The newest-or-stale check is one conditional update:** `UPDATE machine SET last_seq = seq WHERE id = … AND last_seq < seq`. One changed row means newest. Reading `lastSeq` and comparing in code would let two events processed at the same moment both count as newest. When it changes the row, the row stays locked until the transaction ends, so a machine's events are processed one after another, which the failure and job event effects rely on.
 - With the current simulator a stale event is rare: its outbox sends one event at a time, in order. It happens with two processes for one machine, a network that reorders requests (the W4-05 drop/delay flag), or a real controller.
 - **Known limit:** `seq` comes from the simulator's real clock at startup. If that clock is set back and the simulator restarts, its events look stale until real time passes the old `lastSeq`. Reseeding resets `lastSeq` to 0.
 
@@ -201,7 +222,7 @@ The two endpoints machines use. The request and response shapes are in `packages
 1. Move `Machine.lastSeq` up to the event's `seq` if it is the newest event from the machine so far; otherwise the event is stale (404 if there is no such machine, 400 if the body is invalid).
 2. Store the event with `receivedAt` set to the simulated time, flagged `stale` if it is. If an event with the same `(machineId, eventId)` is already stored, reply `{ result: 'DUPLICATE' }` and stop. Stored with `ON CONFLICT DO NOTHING` rather than by catching the unique-constraint error, because an error inside a Postgres transaction aborts the whole transaction. A duplicate never moves `lastSeq` in step 1, because its original already moved it to at least the same `seq`.
 3. Acknowledge the command the event confirms (table below), stale or not.
-4. A stale event stops here with `{ result: 'STALE' }`. Otherwise the event's effects are applied (from W3-04 and W3-10) and the reply is `{ result: 'STORED' }`.
+4. A stale event stops here with `{ result: 'STALE' }`. Otherwise the event's effects are applied (see "Job events" and "Failure detection") and the reply is `{ result: 'STORED' }`.
 
 Every reply is 200, so the machine moves on to its next event.
 
@@ -214,7 +235,7 @@ Every reply is 200, so the machine moves on to its next event.
 | `JOB_COMPLETED`   | nothing                                |
 
 - Events are stored whatever the machine's status, including `OFFLINE`.
-- A new `MACHINE_FAILURE` marks the machine `ERROR` (see "Failure detection"). What job events do to jobs and orders comes later.
+- A new `MACHINE_FAILURE` marks the machine `ERROR` (see "Failure detection"). Job events move jobs, orders and the machine on (see "Job events").
 
 ## Simulator
 
@@ -282,7 +303,7 @@ A failure is handled in two parts:
 - **How the retry knows an order is a reroute** (`planNextRouting` in `operations/propose-route.ts`): the order is `BLOCKED`, and its open decision (one that no other decision replaces yet) is `APPROVED` or `SUPERSEDED`, meaning its job was freed by a failure. "Open" rather than "newest by `createdAt`": two decisions can be made in the same simulated millisecond, and then "newest" is a coin toss. "Try routing again" by hand uses the same rule, so it makes the same reroute.
 - **A reroute that crashes** (an unexpected error, not a clash) rolls back; the order stays `BLOCKED` and the retry asks for another run, so it isn't left waiting for some unrelated event. It asks at most 3 times in a row for the same order: one that crashes every time would otherwise be retried every second forever. After that it waits for the next failure, recovery or restart, each of which tries it once more.
 - **An `OFFLINE` machine may still be running** (it only lost its network). For each released job it may have started (the job was `RUNNING`, or its `START_JOB` was handed out), a `CANCEL_JOB` is queued straight away and goes out with the machine's first heartbeat when it reconnects. The simulator confirms a `CANCEL_JOB` even for a job it isn't running, so sending one is always safe. A machine in `ERROR` has already dropped its job.
-- **Known limitation: an `OFFLINE` machine can make the same order twice.** It doesn't know its job was moved, so it keeps working on it until its `CANCEL_JOB` arrives, which only happens when it reconnects. If the reroute is approved and starts in the meantime, both machines are making the order. Accepted for v1: the backend's data stays correct, because the old job is `RELEASED` and its late completion will change nothing (W3-10) (see "Still open" for the fix).
+- **Known limitation: an `OFFLINE` machine can make the same order twice.** It doesn't know its job was moved, so it keeps working on it until its `CANCEL_JOB` arrives, which only happens when it reconnects. If the reroute is approved and starts in the meantime, both machines are making the order. Accepted for v1: the backend's data stays correct, because the old job is `RELEASED` and its late completion changes nothing (see "Job events"; and "Still open" for the fix).
 - **If a reroute booking clashes** with another request booking at the same moment, that order's transaction rolls back and runs again, up to 5 attempts, like routing (`inBookingTransaction` in `config/database.ts`). Only that one order is redone.
 - **Routing never books on a machine that just failed.** Routing reads the machines without a lock, so the chosen one may have failed since. Just before booking, it locks the chosen machine's row and reads its status again; if it is now `ERROR` or `OFFLINE`, nothing is saved and routing runs again. The lock also makes a failure in progress on that machine finish first, so a job can't land on it after the failure has collected its jobs.
 - A transaction may run for up to 10 seconds (`config/database.ts`); with one order per reroute transaction, that limit doesn't grow with the number of orders.

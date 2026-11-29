@@ -44,6 +44,18 @@ export async function findInconsistencies(): Promise<string[]> {
     problems.push(`START_JOB ${command.id} is still open for failed machine ${command.machineId}`);
   }
 
+  // A machine makes one thing at a time.
+  const running = await prisma.job.groupBy({
+    by: ['machineId'],
+    where: { status: 'RUNNING' },
+    _count: { _all: true },
+  });
+  for (const group of running) {
+    if (group._count._all > 1) {
+      problems.push(`Machine ${group.machineId} has ${String(group._count._all)} RUNNING jobs`);
+    }
+  }
+
   const orders = await prisma.order.findMany({
     include: {
       routingDecisions: {
@@ -116,6 +128,23 @@ export async function findInconsistencies(): Promise<string[]> {
       if (!booked) {
         problems.push(`Order ${order.id} is APPROVED without an approved, booked decision`);
       }
+    }
+
+    // An order in production is being made right now: one of its open decisions has a
+    // RUNNING job.
+    if (
+      order.status === 'IN_PRODUCTION' &&
+      !open.some((decision) => decision.jobs.some((job) => job.status === 'RUNNING'))
+    ) {
+      problems.push(`Order ${order.id} is IN_PRODUCTION without a RUNNING job`);
+    }
+
+    // A complete order was actually made: one of its jobs finished.
+    if (
+      order.status === 'COMPLETE' &&
+      !decisions.some((decision) => decision.jobs.some((job) => job.status === 'COMPLETE'))
+    ) {
+      problems.push(`Order ${order.id} is COMPLETE without a COMPLETE job`);
     }
 
     // A draft has never been routed, or its last proposal was rejected or expired.
