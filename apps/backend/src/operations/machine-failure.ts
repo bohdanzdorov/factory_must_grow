@@ -6,13 +6,14 @@ import type { Models } from '../config/database.js';
 import { logger } from '../config/logger.js';
 import { canChangeOrderStatus } from '../domain/order-status.js';
 import type { MachineStatus } from '../generated/prisma/client.js';
-import { WORKING_STATUSES } from '../models/machines.model.js';
+import { WORKING_STATUSES, type TimeWindow } from '../models/machines.model.js';
 
 export type FailureReason =
   // The machine reported MACHINE_FAILURE: it becomes ERROR.
   | { type: 'REPORTED' }
-  // No heartbeat since `lastHeartbeatBefore`: it becomes OFFLINE.
-  | { type: 'SILENT'; lastHeartbeatBefore: Date }
+  // Its last heartbeat is outside `heardWithin` (see background/heartbeat-monitor.ts): it
+  // becomes OFFLINE.
+  | { type: 'SILENT'; heardWithin: TimeWindow }
   // An operator set its site DOWN: it becomes OFFLINE.
   | { type: 'SITE_DOWN'; siteId: string };
 
@@ -70,7 +71,7 @@ async function markFailed(
   const changed = await tx.machines.changeStatus(machineId, {
     from: WORKING_STATUSES,
     to: 'OFFLINE',
-    lastHeartbeatBefore: reason.lastHeartbeatBefore,
+    silentOutside: reason.heardWithin,
   });
   if (!changed) return null;
   logger.warn({ machineId }, 'Machine went silent; now OFFLINE');

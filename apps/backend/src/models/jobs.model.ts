@@ -65,6 +65,15 @@ export function jobsModel(db: DbClient) {
       });
     },
 
+    // The machine's RUNNING job, with its decision's id and status and its order's id, or null.
+    findRunningOnMachine(machineId: string): Promise<JobWithDecision | null> {
+      return db.job.findFirst({
+        where: { machineId, status: 'RUNNING' },
+        include: { routingDecision: { select: { id: true, status: true, orderId: true } } },
+        orderBy: [{ plannedStart: 'asc' }, { id: 'asc' }],
+      });
+    },
+
     // The job with its decision's id and status and its order's id, or null.
     findWithDecision(id: string): Promise<JobWithDecision | null> {
       return db.job.findUnique({

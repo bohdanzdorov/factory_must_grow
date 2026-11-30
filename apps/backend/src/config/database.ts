@@ -73,7 +73,7 @@ export async function inBookingTransaction<T>(
       if (attempt >= BOOKING_MAX_ATTEMPTS) {
         throw new HttpError(
           409,
-          'Could not book a slot because machines are being booked at the same time. Try again.',
+          'Other requests kept changing the same orders or machines at the same moment. Try again.',
         );
       }
       logger.info(

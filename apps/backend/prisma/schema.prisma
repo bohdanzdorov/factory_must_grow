@@ -134,6 +134,10 @@ model Machine {
   status          MachineStatus @default(OFFLINE)
   lastHeartbeatAt DateTime?     @map("last_heartbeat_at") @db.Timestamptz(3)
   lastSeq         BigInt        @default(0) @map("last_seq")
+  // Simulated time of the first heartbeat that didn't report the job the backend thinks is
+  // RUNNING here; null while they agree. After a grace period the job counts as lost
+  // (operations/job-events.ts).
+  jobMissingSince DateTime?     @map("job_missing_since") @db.Timestamptz(3)
 
   site              Site                @relation(fields: [siteId], references: [id])
   capabilities      MachineCapability[]

@@ -159,19 +159,38 @@ describe('the machine goes silent (missed heartbeats)', () => {
   it('keeps a machine online when a heartbeat arrives just before it is marked', async () => {
     useManualClock(T0, 60);
     const machine = await machineLastHeardAt(T0);
-    // The monitor found the machine silent: last heard before this cutoff...
-    const cutoff = new Date(T0.getTime() + 1);
+    // The monitor found the machine silent: last heard outside this window...
+    const now = T0.getTime() + TIMEOUT + 1;
+    const heardWithin = { from: new Date(now - TIMEOUT), to: new Date(now + TIMEOUT) };
     // ...but a heartbeat lands before the monitor changes its status.
     await prisma.machine.update({
       where: { id: machine.id },
-      data: { lastHeartbeatAt: new Date(T0.getTime() + 2 * MINUTE) },
+      data: { lastHeartbeatAt: new Date(now + MINUTE) },
     });
 
     const changed = await transaction((tx) =>
-      handleMachineFailure(tx, machine.id, { type: 'SILENT', lastHeartbeatBefore: cutoff }),
+      handleMachineFailure(tx, machine.id, { type: 'SILENT', heardWithin }),
     );
 
     expect(changed).toBe(false);
+    expect(await statusOf(machine.id)).toBe('IDLE');
+  });
+
+  it('marks a machine whose last heartbeat is from before a restart moved the clock back', async () => {
+    // Heard 10 hours "in the future": the backend restarted and its clock went back.
+    useManualClock(T0, 60);
+    const machine = await machineLastHeardAt(new Date(T0.getTime() + 10 * 60 * MINUTE));
+
+    expect(await markSilentMachinesOffline()).toEqual([machine.id]);
+    expect(await statusOf(machine.id)).toBe('OFFLINE');
+  });
+
+  it('leaves a machine whose heartbeat is a little ahead of the clock alone', async () => {
+    // A heartbeat that landed while the check was running is slightly later than its "now".
+    useManualClock(T0, 60);
+    const machine = await machineLastHeardAt(new Date(T0.getTime() + TIMEOUT));
+
+    expect(await markSilentMachinesOffline()).toEqual([]);
     expect(await statusOf(machine.id)).toBe('IDLE');
   });
 

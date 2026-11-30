@@ -55,14 +55,6 @@ export function ordersModel(db: DbClient) {
       });
     },
 
-    // The orders with these ids, most urgent deadline first (id breaks ties).
-    findManyByIdsByDeadline(ids: string[]): Promise<Order[]> {
-      return db.order.findMany({
-        where: { id: { in: ids } },
-        orderBy: [{ deadline: 'asc' }, { id: 'asc' }],
-      });
-    },
-
     updateStatus(id: string, status: OrderStatus, blockedReason: string | null): Promise<Order> {
       return db.order.update({ where: { id }, data: { status, blockedReason } });
     },

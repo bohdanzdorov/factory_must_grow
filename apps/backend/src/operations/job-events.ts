@@ -12,11 +12,15 @@
 // | JOB_CANCELLED | RUNNING                    | job RELEASED, order BLOCKED to be rerouted         |
 // | JOB_CANCELLED | anything else              | nothing: it only confirms the CANCEL_JOB           |
 //
+// Heartbeats are checked too (checkReportedJob): a RUNNING job the machine stops reporting
+// for longer than a grace period is lost, and handled like JOB_CANCELLED for a running job.
+//
 // No lock is taken here: receiveEvent has already locked the machine's row (advanceSeq), so
 // a failure of this machine, the only other thing that changes these jobs, waits for us.
 //
 // Nothing here throws for a surprising state. A failed event is sent again and again, and the
 // machine's later events queue up behind it, so a surprise is logged and left alone instead.
+import type { HeartbeatRequest } from '@factorymustgrow/shared';
 import { getClock } from '../config/clock.js';
 import type { Models } from '../config/database.js';
 import { logger } from '../config/logger.js';
@@ -101,12 +105,75 @@ export async function handleJobCancelled(
 
   // It stopped a job we thought was running (a reset during the job, say), so the work is
   // lost. Free it and reroute the order, as a failure does for its jobs.
-  const reason = `Job ${job.id} was stopped on machine ${machineId} before it finished.`;
+  return releaseLostJob(
+    tx,
+    job,
+    `Job ${job.id} was stopped on machine ${machineId} before it finished.`,
+  );
+}
+
+// How long heartbeats may not report a RUNNING job before it counts as lost, in real
+// milliseconds (converted with the clock scale). Long enough for a JOB_COMPLETED that is still
+// being retried to arrive first: the simulator sends its heartbeat even while an event is
+// waiting to be retried, and it retries with a backoff of up to 5 s, so 30 s is about 8 tries.
+export const LOST_JOB_GRACE_REAL_MS = 30_000;
+
+// Compares what a heartbeat reports with the job the backend thinks the machine is running.
+// A machine that restarted mid-job, or lost its JOB_COMPLETED with its outbox, comes back with
+// no job and never sends an event about it, so its heartbeats are the only sign. If they keep
+// not reporting the job for the grace period, the job is lost: it is released and its order
+// rerouted, as for JOB_CANCELLED. Returns true if an order now waits to be rerouted; the
+// caller then calls requestBlockedOrderRetry() once the transaction is saved.
+//
+// Called by recordHeartbeat, which has already locked the machine's row, so this can't run
+// at the same moment as an event from the same machine: a JOB_COMPLETED is either saved
+// first (and there is no RUNNING job any more) or waits for this.
+export async function checkReportedJob(
+  tx: Models,
+  machineId: string,
+  report: HeartbeatRequest,
+): Promise<boolean> {
+  const machine = await tx.machines.findById(machineId);
+  if (!machine) return false;
+  const job = await tx.jobs.findRunningOnMachine(machineId);
+  const now = getClock().now();
+
+  // Nothing to compare, or the machine reports its job: they agree.
+  if (!job || (report.state === 'RUNNING' && report.jobId === job.id)) {
+    if (machine.jobMissingSince) await tx.machines.setJobMissingSince(machineId, null);
+    return false;
+  }
+
+  // The first heartbeat without the job starts the grace period. One stored "in the future"
+  // is from before a restart moved the clock back, so it starts again from now.
+  const since = machine.jobMissingSince;
+  if (!since || since > now) {
+    await tx.machines.setJobMissingSince(machineId, now);
+    return false;
+  }
+  if (now.getTime() - since.getTime() < LOST_JOB_GRACE_REAL_MS * getClock().scale) return false;
+
+  await tx.machines.setJobMissingSince(machineId, null);
+  return releaseLostJob(
+    tx,
+    job,
+    `Machine ${machineId} stopped reporting job ${job.id} before it finished; ` +
+      'the job was lost (the machine restarted, say).',
+  );
+}
+
+// A RUNNING job whose work is lost: RELEASED, its order BLOCKED with `reason` until the
+// blocked-order retry reroutes it, and the machine free again. Returns false, changing
+// nothing, if the order can't become BLOCKED.
+async function releaseLostJob(tx: Models, job: JobWithDecision, reason: string): Promise<boolean> {
   if (!(await canMoveOrder(tx, job, 'BLOCKED'))) return false;
   await tx.jobs.changeStatus(job.id, 'RUNNING', 'RELEASED');
   await tx.orders.updateStatus(job.routingDecision.orderId, 'BLOCKED', reason);
-  await tx.machines.changeStatus(machineId, { from: ['RUNNING'], to: 'IDLE' });
-  logger.warn({ machineId, jobId: job.id }, 'Running job stopped; its order waits to be rerouted');
+  await tx.machines.changeStatus(job.machineId, { from: ['RUNNING'], to: 'IDLE' });
+  logger.warn(
+    { machineId: job.machineId, jobId: job.id, reason },
+    'Running job lost; its order waits to be rerouted',
+  );
   return true;
 }
 

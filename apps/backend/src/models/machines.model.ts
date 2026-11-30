@@ -10,6 +10,18 @@ export const machineInclude = {
 
 export type MachineRecord = Prisma.MachineGetPayload<{ include: typeof machineInclude }>;
 
+// A span of simulated time, both ends included.
+export interface TimeWindow {
+  from: Date;
+  to: Date;
+}
+
+// Last heard before `from` or after `to`. A machine never heard from matches neither: in SQL,
+// comparing NULL is never true.
+function lastHeartbeatOutside(window: TimeWindow): Prisma.MachineWhereInput {
+  return { OR: [{ lastHeartbeatAt: { lt: window.from } }, { lastHeartbeatAt: { gt: window.to } }] };
+}
+
 export function machinesModel(db: DbClient) {
   return {
     findMany(filter: { siteId?: string }): Promise<MachineRecord[]> {
@@ -64,10 +76,11 @@ export function machinesModel(db: DbClient) {
       return count === 1;
     },
 
-    // Ids of working machines (IDLE or RUNNING) last heard from before `cutoff`.
-    async findSilentSince(cutoff: Date): Promise<string[]> {
+    // Ids of working machines (IDLE or RUNNING) whose last heartbeat is outside `heardWithin`.
+    // A machine never heard from (no lastHeartbeatAt) is not included.
+    async findSilent(heardWithin: TimeWindow): Promise<string[]> {
       const machines = await db.machine.findMany({
-        where: { status: { in: WORKING_STATUSES }, lastHeartbeatAt: { lt: cutoff } },
+        where: { status: { in: WORKING_STATUSES }, ...lastHeartbeatOutside(heardWithin) },
         select: { id: true },
         orderBy: { id: 'asc' },
       });
@@ -75,16 +88,16 @@ export function machinesModel(db: DbClient) {
     },
 
     // Sets the machine's status to `to`, but only if it is currently one of `from`. Optional
-    // extra conditions: `lastHeartbeatBefore` (still silent since then), `siteUp` (its site is
-    // UP, or with false, DOWN). Returns true if it changed. The conditions are checked in the
-    // same UPDATE, so a heartbeat or status change that lands at the same moment is never
-    // overwritten.
+    // extra conditions: `silentOutside` (its last heartbeat is still outside that window, as
+    // for findSilent), `siteUp` (its site is UP, or with false, DOWN). Returns true if it
+    // changed. The conditions are checked in the same UPDATE, so a heartbeat or status change
+    // that lands at the same moment is never overwritten.
     async changeStatus(
       id: string,
       change: {
         from: MachineStatus[];
         to: MachineStatus;
-        lastHeartbeatBefore?: Date;
+        silentOutside?: TimeWindow;
         siteUp?: boolean;
       },
     ): Promise<boolean> {
@@ -92,9 +105,7 @@ export function machinesModel(db: DbClient) {
         where: {
           id,
           status: { in: change.from },
-          ...(change.lastHeartbeatBefore === undefined
-            ? {}
-            : { lastHeartbeatAt: { lt: change.lastHeartbeatBefore } }),
+          ...(change.silentOutside === undefined ? {} : lastHeartbeatOutside(change.silentOutside)),
           ...(change.siteUp === undefined
             ? {}
             : { site: { status: change.siteUp ? 'UP' : 'DOWN' } }),
@@ -102,6 +113,11 @@ export function machinesModel(db: DbClient) {
         data: { status: change.to },
       });
       return count === 1;
+    },
+
+    // Records when heartbeats started not reporting the machine's running job; null clears it.
+    async setJobMissingSince(id: string, at: Date | null): Promise<void> {
+      await db.machine.update({ where: { id }, data: { jobMissingSince: at } });
     },
 
     // Ids of the site's machines.

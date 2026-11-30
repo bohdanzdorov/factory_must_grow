@@ -16,6 +16,7 @@ import { HttpError } from '../errors/http-error.js';
 import { toMachineCommand } from '../mappers/command.mapper.js';
 import { requestBlockedOrderRetry } from '../operations/blocked-orders.js';
 import {
+  checkReportedJob,
   handleJobCancelled,
   handleJobCompleted,
   handleJobStarted,
@@ -35,14 +36,18 @@ const JOB_COMMANDS: CommandType[] = ['START_JOB', 'CANCEL_JOB'];
 
 // Records the heartbeat and returns the machine's unconfirmed commands, oldest first.
 // Commands are sent on every heartbeat until their event arrives, so a lost response loses
-// nothing. The only status change a heartbeat makes is ending OFFLINE (see
-// operations/machine-recovery.ts): OFFLINE means we stopped hearing from the machine, so
-// hearing from it again is what ends it. Every other status change comes from events.
+// nothing. A heartbeat changes things in two cases only:
+// - it ends OFFLINE (operations/machine-recovery.ts): OFFLINE means we stopped hearing from
+//   the machine, so hearing from it again is what ends it;
+// - it keeps not reporting a job the backend thinks is running here, for longer than a grace
+//   period: the job was lost, and its order is rerouted (operations/job-events.ts).
+// Every other status change comes from events.
 export async function recordHeartbeat(
   machineId: string,
   report: HeartbeatRequest,
 ): Promise<HeartbeatResponse> {
-  const { response, backOnline } = await transaction(async (tx) => {
+  const { response, retryBlocked } = await transaction(async (tx) => {
+    // Also locks the machine's row until the end, so the machine's events wait for this.
     const found = await tx.machines.recordHeartbeat(machineId, getClock().now());
     if (!found) {
       throw new HttpError(404, `Machine not found: ${machineId}`);
@@ -52,6 +57,7 @@ export async function recordHeartbeat(
       type: 'HEARTBEAT',
       reported: report.state,
     });
+    const lostJob = await checkReportedJob(tx, machineId, report);
 
     const commands: MachineCommand[] = [];
     const newlyDelivered: string[] = [];
@@ -70,11 +76,12 @@ export async function recordHeartbeat(
 
     await tx.commands.markDelivered(newlyDelivered);
 
-    return { response: { commands }, backOnline: back };
+    return { response: { commands }, retryBlocked: back || lostJob };
   });
 
-  // Retried in the background, after this transaction is saved, so the heartbeat stays fast.
-  if (backOnline) requestBlockedOrderRetry();
+  // A machine back online may make room for blocked orders, and a lost job's order waits for
+  // a new machine. Retried in the background, after this is saved, so the heartbeat stays fast.
+  if (retryBlocked) requestBlockedOrderRetry();
   return response;
 }
 

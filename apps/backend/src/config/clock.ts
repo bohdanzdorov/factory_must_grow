@@ -9,6 +9,13 @@ export function getClock(): Clock {
   return current;
 }
 
+// How long a working machine may go without a heartbeat, in simulated milliseconds. The
+// timeout is set in real seconds and converted with the clock scale (10 s at 60x is 10
+// simulated minutes), because lastHeartbeatAt is simulated time.
+export function heartbeatTimeoutMs(): number {
+  return env.HEARTBEAT_TIMEOUT_SECONDS * 1000 * current.scale;
+}
+
 // Replaces the clock. Only tests should call this.
 export function setClock(clock: Clock): void {
   current = clock;

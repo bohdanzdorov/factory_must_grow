@@ -26,10 +26,9 @@ const server = createApp().listen(env.PORT, (err) => {
 });
 
 // Marks machines OFFLINE when their heartbeats stop. The first check waits one full timeout,
-// so running simulators have time to get a heartbeat through after a restart. A restart
-// usually moves the simulated clock back, so last heartbeats from before it look like they
-// are in the future; a machine that died before the restart then isn't marked OFFLINE until
-// the clock catches up (see "Still open" in docs/design-decisions.md).
+// so running simulators have time to get a heartbeat through after a restart: a heartbeat
+// from before the restart counts as silent, whether it looks old or (because the restart moved
+// the clock back) in the future.
 const heartbeatMonitor = startLoop(
   'heartbeat-monitor',
   async () => {

@@ -14,6 +14,7 @@ import { markSilentMachinesOffline } from '../src/background/heartbeat-monitor.j
 import { env } from '../src/config/env.js';
 import { prisma } from '../src/config/prisma.js';
 import { retryBlockedOrdersIfRequested } from '../src/operations/blocked-orders.js';
+import { LOST_JOB_GRACE_REAL_MS } from '../src/operations/job-events.js';
 import { api } from './helpers/api.js';
 import { useManualClock } from './helpers/clock.js';
 import { findInconsistencies } from './helpers/consistency.js';
@@ -268,6 +269,90 @@ describe('JOB_CANCELLED', () => {
       { type: 'CANCEL_JOB', status: 'ACKED' },
     ]);
     await expectConsistent();
+  });
+});
+
+describe('a job the machine lost (heartbeats stop reporting it)', () => {
+  // 30 real seconds at 60x: 30 simulated minutes.
+  const GRACE = LOST_JOB_GRACE_REAL_MS * 60;
+  const MINUTE = 60_000;
+
+  // The simulator restarted mid-job: it is IDLE and has no job.
+  const restartedHeartbeat = () => heartbeat('HAM-1', 'IDLE', null);
+
+  it('is released and its order rerouted once the grace period has passed', async () => {
+    const { order, job } = await runningOnHamburg();
+
+    await restartedHeartbeat();
+    clock.advance(GRACE - MINUTE);
+    await restartedHeartbeat();
+    expect((await statusesOf(job.id)).job).toBe('RUNNING');
+
+    clock.advance(MINUTE);
+    await restartedHeartbeat();
+    await retryBlockedOrdersIfRequested();
+
+    expect(await statusesOf(job.id)).toEqual({
+      job: 'RELEASED',
+      order: 'REROUTE_PENDING',
+      machine: 'IDLE',
+    });
+    const reroute = await prisma.routingDecision.findFirstOrThrow({
+      where: { orderId: order.id, kind: 'REROUTE' },
+    });
+    expect(reroute.explanation).toContain(`Machine HAM-1 stopped reporting job ${job.id}`);
+    await expectConsistent();
+  });
+
+  it('starts the grace period again when a heartbeat reports the job', async () => {
+    const { job } = await runningOnHamburg();
+
+    await restartedHeartbeat();
+    clock.advance(GRACE - MINUTE);
+    // The machine was only briefly confused: it reports the job again.
+    await heartbeat('HAM-1', 'RUNNING', job.id);
+    clock.advance(GRACE - MINUTE);
+    await restartedHeartbeat();
+
+    expect((await statusesOf(job.id)).job).toBe('RUNNING');
+  });
+
+  it('is not lost when its JOB_COMPLETED arrives late, within the grace period', async () => {
+    const { job } = await runningOnHamburg();
+
+    // The machine finished, but its JOB_COMPLETED is being retried; heartbeats say IDLE.
+    await restartedHeartbeat();
+    clock.advance(GRACE - MINUTE);
+    await restartedHeartbeat();
+    await sendEvent('HAM-1', 'JOB_COMPLETED', job.id);
+    clock.advance(GRACE);
+    await restartedHeartbeat();
+
+    expect(await statusesOf(job.id)).toEqual({
+      job: 'COMPLETE',
+      order: 'COMPLETE',
+      machine: 'IDLE',
+    });
+    expect(
+      (await prisma.machine.findUniqueOrThrow({ where: { id: 'HAM-1' } })).jobMissingSince,
+    ).toBeNull();
+    await expectConsistent();
+  });
+
+  it('restarts a grace period that began before the clock moved back, from now', async () => {
+    const { job } = await runningOnHamburg();
+    // Recorded before a restart moved the clock back 10 hours. Counting from it would wait
+    // 10 hours more; counting from now takes one grace period.
+    await prisma.machine.update({
+      where: { id: 'HAM-1' },
+      data: { jobMissingSince: new Date(clock.now().getTime() + 10 * HOUR) },
+    });
+
+    await restartedHeartbeat();
+    clock.advance(GRACE);
+    await restartedHeartbeat();
+
+    expect((await statusesOf(job.id)).job).toBe('RELEASED');
   });
 });
 

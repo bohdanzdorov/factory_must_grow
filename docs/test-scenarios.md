@@ -49,17 +49,19 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 
 ## Jobs
 
-| Scenario                                     | Expected result                                        | Covered by           |
-| -------------------------------------------- | ------------------------------------------------------ | -------------------- |
-| Machine starts a job                         | Job `RUNNING`, order `IN_PRODUCTION`, machine busy     | `job-events.test.ts` |
-| Machine finishes a job                       | Job and order `COMPLETE`, machine `IDLE`               | `job-events.test.ts` |
-| Next job due while the machine is busy       | Started only after `JOB_COMPLETED`                     | `job-events.test.ts` |
-| `JOB_STARTED` was stale, `JOB_COMPLETED` not | Counts as started and completed; `START_JOB` confirmed | `job-events.test.ts` |
-| Machine starts a job that was moved          | Exactly one `CANCEL_JOB` queued                        | `job-events.test.ts` |
-| Running job stopped (reset mid-job)          | Job `RELEASED`, order rerouted                         | `job-events.test.ts` |
-| Machine fails mid-job                        | `IN_PRODUCTION` order rerouted                         | `job-events.test.ts` |
-| Event for a job the machine doesn't have     | Nothing changes                                        | `job-events.test.ts` |
-| A job's whole life, moved once               | Made exactly once, consistent after every step         | `job-events.test.ts` |
+| Scenario                                        | Expected result                                        | Covered by           |
+| ----------------------------------------------- | ------------------------------------------------------ | -------------------- |
+| Machine starts a job                            | Job `RUNNING`, order `IN_PRODUCTION`, machine busy     | `job-events.test.ts` |
+| Machine finishes a job                          | Job and order `COMPLETE`, machine `IDLE`               | `job-events.test.ts` |
+| Next job due while the machine is busy          | Started only after `JOB_COMPLETED`                     | `job-events.test.ts` |
+| `JOB_STARTED` was stale, `JOB_COMPLETED` not    | Counts as started and completed; `START_JOB` confirmed | `job-events.test.ts` |
+| Machine starts a job that was moved             | Exactly one `CANCEL_JOB` queued                        | `job-events.test.ts` |
+| Running job stopped (reset mid-job)             | Job `RELEASED`, order rerouted                         | `job-events.test.ts` |
+| Machine fails mid-job                           | `IN_PRODUCTION` order rerouted                         | `job-events.test.ts` |
+| Event for a job the machine doesn't have        | Nothing changes                                        | `job-events.test.ts` |
+| Machine restarted mid-job, reports no job       | After the grace period: job `RELEASED`, order rerouted | `job-events.test.ts` |
+| `JOB_COMPLETED` late, heartbeats already `IDLE` | Completes normally within the grace period             | `job-events.test.ts` |
+| A job's whole life, moved once                  | Made exactly once, consistent after every step         | `job-events.test.ts` |
 
 ## Failure
 
@@ -80,12 +82,13 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 
 ## Offline and recovery
 
-| Scenario                           | Expected result                                                    | Covered by                                   |
-| ---------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
-| Heartbeats stop                    | `OFFLINE`, same reroute as a failure                               | `machine-failure.test.ts`, `reroute.test.ts` |
-| Machine was actually still running | Late completion changes nothing, `CANCEL_JOB` sent                 | `reroute.test.ts`, `job-events.test.ts`      |
-| Machine reset                      | Eligible again, `BLOCKED` orders retried                           | `recovery.test.ts`                           |
-| Retry still finds no machine       | Order stays `BLOCKED`; no duplicate "no eligible machine" decision | `recovery.test.ts`                           |
+| Scenario                              | Expected result                                                     | Covered by                                   |
+| ------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------- |
+| Heartbeats stop                       | `OFFLINE`, same reroute as a failure                                | `machine-failure.test.ts`, `reroute.test.ts` |
+| Machine died before a backend restart | `OFFLINE`, though its last heartbeat looks like it is in the future | `machine-failure.test.ts`                    |
+| Machine was actually still running    | Late completion changes nothing, `CANCEL_JOB` sent                  | `reroute.test.ts`, `job-events.test.ts`      |
+| Machine reset                         | Eligible again, `BLOCKED` orders retried                            | `recovery.test.ts`                           |
+| Retry still finds no machine          | Order stays `BLOCKED`; no duplicate "no eligible machine" decision  | `recovery.test.ts`                           |
 
 ## Site down
 
