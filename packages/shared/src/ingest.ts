@@ -11,7 +11,8 @@ export type ReportedMachineState = z.infer<typeof ReportedMachineStateSchema>;
 // POST /api/machines/:id/heartbeat, sent every real second. No seq: only events have one.
 export const HeartbeatRequestSchema = z.object({
   state: ReportedMachineStateSchema,
-  // The job the machine is running, so the backend can spot one it has already released.
+  // The job the machine is running, or null. The backend doesn't use it yet; it is meant for
+  // spotting a job the machine has lost (see "Still open" in docs/design-decisions.md).
   jobId: z.string().nullable(),
 });
 export type HeartbeatRequest = z.infer<typeof HeartbeatRequestSchema>;

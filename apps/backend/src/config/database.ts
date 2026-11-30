@@ -51,11 +51,13 @@ export function transaction<T>(work: (tx: Models) => Promise<T>): Promise<T> {
 // so each round only one of them wins; more retries let a burst of requests get through.
 const BOOKING_MAX_ATTEMPTS = 5;
 
-// Like transaction(), for work that books jobs (routing, and failure handling, which
-// reroutes). If it fails because another request booked the same slot at the same moment (an
-// overlap, or a deadlock when both write at the same instant), or because the chosen machine
-// failed meanwhile, everything rolls back and it runs again with fresh data. After the last
-// attempt it gives up with 409. The context object is added to the retry log line.
+// Like transaction(), for work that can clash with another request at the same moment: work
+// that books jobs (routing, the blocked-order retry), and work that locks a machine and its
+// orders (failure handling, machine events, the dispatcher), which can deadlock with routing.
+// If it fails because another request booked the same slot (an overlap), because of a
+// deadlock, or because the chosen machine failed meanwhile, everything rolls back and it runs
+// again with fresh data. After the last attempt it gives up with 409. The context object is
+// added to the retry log line.
 export async function inBookingTransaction<T>(
   work: (tx: Models) => Promise<T>,
   context: Record<string, unknown>,

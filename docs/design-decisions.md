@@ -6,16 +6,16 @@ Decisions made while designing the domain schema (W1-04). They refine or overrid
 
 Every request follows one path: **router → controller → service → models.**
 
-| Folder         | Holds                                                                                                                                               |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `routers/`     | One per controller: which URL calls which controller function                                                                                       |
-| `controllers/` | One per service: reads the request, validates it, calls the service                                                                                 |
-| `services/`    | One per controller, only the logic for its endpoints. **A service never calls another service.**                                                    |
-| `operations/`  | Business steps shared by several services or background jobs (`propose-route.ts`, `machine-failure.ts`, `machine-recovery.ts`, `blocked-orders.ts`) |
-| `background/`  | Work that runs on a timer, not from a request (`heartbeat-monitor.ts`, and the `loop.ts` that runs it)                                              |
-| `models/`      | One per database table. A service may use several, because one action can touch several tables                                                      |
-| `domain/`      | Pure logic with no database (routing, status rules, clock)                                                                                          |
-| `config/`      | Environment, logging, the database client, `transaction()` and `inBookingTransaction()`                                                             |
+| Folder         | Holds                                                                                                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `routers/`     | One per controller: which URL calls which controller function                                                                                                                              |
+| `controllers/` | One per service: reads the request, validates it, calls the service                                                                                                                        |
+| `services/`    | One per controller, only the logic for its endpoints. **A service never calls another service.**                                                                                           |
+| `operations/`  | Business steps shared by several services or background jobs (`propose-route.ts`, `machine-failure.ts`, `machine-recovery.ts`, `blocked-orders.ts`, `expire-proposal.ts`, `job-events.ts`) |
+| `background/`  | Work that runs on a timer, not from a request (`heartbeat-monitor.ts`, `dispatcher.ts`, and the `loop.ts` that runs them; the blocked-order retry loop is started in `index.ts`)           |
+| `models/`      | One per database table. A service may use several, because one action can touch several tables                                                                                             |
+| `domain/`      | Pure logic with no database (routing, status rules, clock)                                                                                                                                 |
+| `config/`      | Environment, logging, the database client, `transaction()` and `inBookingTransaction()`                                                                                                    |
 
 ## Schema
 
@@ -49,13 +49,13 @@ The database itself refuses to double-book a machine, so the rule holds even if 
 | `SUPERSEDED`          | Replaced because its machine failed before approval  |
 | `NO_ELIGIBLE_MACHINE` | Routing ran and found no machine; nothing to approve |
 
-| Job status  | Meaning                                                 |
-| ----------- | ------------------------------------------------------- |
-| `PLANNED`   | Holds a slot on the machine                             |
-| `RUNNING`   | In production                                           |
-| `COMPLETE`  | Finished                                                |
-| `RELEASED`  | Displaced by a failure; kept as history                 |
-| `CANCELLED` | Never ran, because its proposal was rejected or expired |
+| Job status  | Meaning                                                                                                         |
+| ----------- | --------------------------------------------------------------------------------------------------------------- |
+| `PLANNED`   | Holds a slot on the machine                                                                                     |
+| `RUNNING`   | In production                                                                                                   |
+| `COMPLETE`  | Finished                                                                                                        |
+| `RELEASED`  | Approved work taken off its machine, because the machine failed or the job was stopped mid-run; kept as history |
+| `CANCELLED` | Never ran: its proposal was rejected, expired, or replaced after its machine failed                             |
 
 ## Routing
 
@@ -69,7 +69,7 @@ Implemented as a pure function, `routeOrder` in `apps/backend/src/domain/routing
 - Machines that miss the deadline keep their timing in the decision, so the explanation can say how late they would be.
 - Machines already rejected for an order are excluded when that order is routed again, with the rejection reason `REJECTED_BY_OPERATOR`.
 - A failed routing attempt still stores a decision with its candidates and reasons, using `NO_ELIGIBLE_MACHINE`.
-- When a blocked order is retried **automatically** (after a machine recovers, W3-06), a new decision is stored only if a machine is found. A manual retry through the API always stores its decision, because the operator asked for it.
+- When a blocked order is retried **automatically** (by the blocked-order retry, after a failure or a recovery), a "no eligible machine" decision is stored only if the order's open decision isn't one already, so repeated retries don't fill its history with identical decisions. A decision that finds a machine is always stored. A manual retry through the API always stores its decision, because the operator asked for it.
 - An order becomes `BLOCKED` when no single machine has every required capability, when every capable machine or site is unavailable, or when every remaining candidate misses the deadline.
 - An order whose deadline can no longer be met stays `BLOCKED`, because editing orders is out of scope for v1.
 - **v1 routes each order to a single machine** (rule 2). Splitting an order's operations across several machines is a possible extension, but it turns routing into scheduling a chain of jobs, with transfers between sites and failures mid-chain.
@@ -83,7 +83,7 @@ Implemented as a pure function, `routeOrder` in `apps/backend/src/domain/routing
 - **When two different orders grab the same slot,** the second job insert hits `job_no_overlap`, everything rolls back, and routing runs again with fresh data. After 5 attempts (one try plus 4 retries) the request returns 409, with nothing saved, and the order can simply be routed again.
 - **The same clash can also arrive as a deadlock.** When two requests write conflicting jobs at practically the same instant, each waits for the other's unsaved job, and Postgres aborts one of them. Prisma reports this as `P2034` ("write conflict or deadlock"), not as an overlap. It is the same situation and is retried the same way: `isConcurrentBookingConflict` in `errors/database-errors.ts` covers both. Other errors are never retried. Before this was handled, these deadlocks surfaced as intermittent 500s in the stress tests; they were found by logging unhandled server errors during tests.
 - **Concurrency is optimistic, and that has a cost under bursts.** Routing is deterministic, so requests that read the schedule at the same moment all pick the same slot, and each round only one of them wins. In a deliberate worst case (10 to 20 requests fired at exactly the same moment, W2-06), about half of the requests gave up with 409 (53 of 100 with 4 retries; the exact number varies with timing). No data was ever wrong. Operators clicking by hand rarely collide like this. If bursts become common, the alternative is to make routing requests take turns with a database advisory lock, keeping the constraint as a safety net; a good point for `DESIGN.md` and for scaling to 100 sites.
-- **Stress tests check the whole database, not just responses.** `test/concurrency.test.ts` routes, approves and rejects many orders at once over several rounds, then runs `findInconsistencies` (in `test/helpers/consistency.ts`): no overlapping active jobs, one booked job per proposal, one proposal per order waiting for approval, and every order's status matching its newest decision. With the `job_no_overlap` constraint removed, every stress test fails with overlapping jobs.
+- **Stress tests check the whole database, not just responses.** `test/concurrency.test.ts` routes, approves and rejects many orders at once over several rounds, then runs `findInconsistencies` (in `test/helpers/consistency.ts`): no overlapping active jobs, one booked job per proposal, one proposal per order waiting for approval, and every order's status matching its open decisions (see "An order's current decision" below), plus the failure and job rules added later. With the `job_no_overlap` constraint removed, every stress test fails with overlapping jobs.
 - The lock and the constraint overlap for the common case: when two requests for one order compute the same slot, the second collides, retries, and then sees the order is `ROUTED`. The lock is still needed for a rarer timing, where the second request reads the order before the first commits but reads the bookings after. It would then pick a different free slot, and the order would be booked twice.
 - The approval window is converted to simulated time here: `APPROVAL_WINDOW_SECONDS` × 1000 × the clock's scale.
 - Transactions have an explicit timeout of 10 seconds and wait at most 5 seconds for a connection, instead of Prisma's defaults.
@@ -113,12 +113,12 @@ Implemented as a pure function, `routeOrder` in `apps/backend/src/domain/routing
 - **Approval rechecks what it confirms.** It returns 409, and changes nothing, if the proposal has no booked (`PLANNED`) job, if the booked machine is now `ERROR` or `OFFLINE`, or if its site is `DOWN` (rule 3). The operator then rejects the proposal and routes the order again. A `RUNNING` machine is fine: it is only busy with other work.
 - **Routing fails loudly** if it ever chose a machine without a time slot, instead of saving a proposal that books nothing.
 - **Repeating the same action is harmless:** approving an approved decision, or rejecting a rejected one, returns 200 with the current state. The first rejection reason is kept. A conflicting action, such as approving a rejected decision, returns 409.
-- **An order's current decision is its newest one.** After an approved reroute, an order has two `APPROVED` decisions: the original, whose job is now `RELEASED`, and the reroute. Both are historically true, so neither is changed; screens show the newest decision as current and the rest as history.
+- **An order's current decision is its open one**: a decision no other decision replaces (no reroute points at it through `supersedesId`). Not simply the newest by `createdAt`: two decisions can be made in the same simulated millisecond, and then "newest" is a coin toss. After an approved reroute, an order has two `APPROVED` decisions: the original, whose job is now `RELEASED`, and the reroute that replaces it. Both are historically true, so neither is changed; screens show the open decision as current and the rest as history.
 - **Two layers stop approve and reject from both winning:** the order row is locked for the whole transaction, and the decision only changes if its status is still the one that was read. Removing both lets a concurrent approve and reject both succeed; a test runs six such races at once to catch that.
 
 ## Status changes
 
-`domain/order-status.ts` lists every allowed status change, and every service checks it before saving. An impossible change, such as `COMPLETE` back to `DRAFT`, is refused with 409 wherever it is attempted.
+`domain/order-status.ts` lists every allowed status change, and the code checks it before saving. An impossible change, such as `COMPLETE` back to `DRAFT`, is never saved. What the caller sees depends on where it was attempted: a request from an operator gets 409; a machine event logs an error and changes nothing, because a failed event would be resent forever (see "Job events"); and failure handling stops with an error and rolls back, because it would mean a bug.
 
 | Order status      | May become                                        | Triggered by                                                                                                 |
 | ----------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -252,7 +252,7 @@ Every reply is 200, so the machine moves on to its next event.
 | `START_JOB`                  | not `IDLE` | same    | none; waits, and is resent                       |
 
 - The state machine is a pure function (`src/domain/machine.ts`); the I/O lives around it.
-- Every real second: check whether the running job has finished, send queued events, send a heartbeat (`state` and `jobId`), carry out the returned commands, send their events. Events go before the heartbeat, so the backend hears `JOB_COMPLETED` before a heartbeat saying `IDLE`.
+- Every real second: check whether the running job has finished, send queued events, send a heartbeat (`state` and `jobId`), carry out the returned commands, send their events. Events go before the heartbeat, so the backend usually hears `JOB_COMPLETED` before a heartbeat saying `IDLE`. Only usually: when an event can't be delivered, the outbox waits to retry it and the heartbeat is sent anyway, so the backend can hear "`IDLE`" while the `JOB_COMPLETED` is still on its way.
 - **Jobs run on simulated time.** A job lasts `plannedEnd − plannedStart` of simulated time from when its command arrives, and finishes once the backend's simulated time passes that point. The simulator reads that time from `GET /api/clock` at startup and every 30 real seconds, and estimates it in between from the scale, like the UI.
 - **Retries and seq use real time.** Simulated time is for the factory (jobs, deadlines, heartbeat timeouts); real time is for the computers (retry delays, request timeouts, how often loops run). A backend that is down doesn't recover 60× faster, so a backoff in simulated time would hammer it. `seq` starts at the real time because it must never go backwards, and the simulated clock does go back when the backend restarts.
 - **At-least-once delivery:** events wait in an in-memory outbox and are sent one at a time, in order. Each stays at the front until the backend answers 2xx, retrying with backoff (0.5 s, doubling to 5 s, in real time), so a lost response means a real duplicate. Only a 400 drops an event, because sending it again cannot help.
@@ -268,7 +268,7 @@ The backend learns that a machine has failed in one of two ways, and both call t
 | It says so: a new (not stale, not duplicate) `MACHINE_FAILURE` event | `ERROR`         | `IDLE`, `RUNNING`, `OFFLINE` |
 | It goes silent: no heartbeat for `HEARTBEAT_TIMEOUT_SECONDS` (10 s)  | `OFFLINE`       | `IDLE`, `RUNNING`            |
 
-- Routing already skips `ERROR` and `OFFLINE` machines, so a failed machine gets no new work. Its existing jobs move elsewhere in the same transaction (see "Failure handling").
+- Routing already skips `ERROR` and `OFFLINE` machines, so a failed machine gets no new work. Its existing jobs are freed in the same transaction as the status change, and their orders are rerouted afterwards, one transaction per order (see "Failure handling").
 - **`OFFLINE` → `ERROR`:** a machine we couldn't hear that comes back saying it is broken is broken.
 - **`ERROR` doesn't become `OFFLINE`** when it goes quiet: it is already unavailable, and recovery stays simple (`ERROR` ends with `MACHINE_RESET`, `OFFLINE` ends when heartbeats return).
 - **A new machine starts `OFFLINE`** (the database default) and its first heartbeat brings it to `IDLE`. A machine we have never heard from is not available, so after seeding, routing finds machines only once their simulators run.
@@ -339,7 +339,7 @@ A failed machine comes back in one of two ways (`operations/machine-recovery.ts`
 
 The demo runs on a simulated clock that is faster than real time, set by `CLOCK_SCALE` (default 60, so a 30-minute job takes 30 real seconds). It starts at the real time when the process starts.
 
-- **There is exactly one clock: the backend's** (`apps/backend/src/domain/clock.ts`, created in `config/clock.ts`). Other processes read it from `GET /api/clock` instead of running their own, because two scaled clocks started at different real times drift apart. The UI ticks between polls by estimating from the last reading and the scale (`hooks/useSimulatedTime.ts`); the simulator (W3) will read it the same way.
+- **There is exactly one clock: the backend's** (`apps/backend/src/domain/clock.ts`, created in `config/clock.ts`). Other processes read it from `GET /api/clock` instead of running their own, because two scaled clocks started at different real times drift apart. The UI ticks between polls by estimating from the last reading and the scale (`hooks/useSimulatedTime.ts`); the simulator reads it the same way (see "Simulator").
 
 - **The rule: anything stored or compared uses simulated time.** That covers deadlines, planned job times, `createdAt`, `receivedAt` and `lastHeartbeatAt`, plus every comparison: deadlines, dispatching, expiry and heartbeat timeouts.
 - **Real time is used only for** how often background loops run, and for log timestamps.
@@ -350,5 +350,8 @@ The demo runs on a simulated clock that is faster than real time, set by `CLOCK_
 - Tests replace the clock with a manual one that only moves when the test moves it.
 
 ## Still open
+
+- **A job the machine lost stays `RUNNING`.** If a simulator restarts in the middle of a job (faster than the heartbeat timeout), or stops before its `JOB_COMPLETED` is delivered, it comes back `IDLE` with no job. The backend ignores what heartbeats report (except to end `OFFLINE`), so the job stays `RUNNING`, the order `IN_PRODUCTION` and the machine `RUNNING`, and the dispatcher never gives that machine work again. The fix: when a machine keeps reporting something other than its `RUNNING` job for longer than a grace period, treat the job as stopped, as `JOB_CANCELLED` does. The grace period is needed because a heartbeat can arrive before a `JOB_COMPLETED` that is still being retried (see "Simulator"). Not built.
+- **After a restart, a machine that already died isn't marked `OFFLINE` for a while.** A restart moves the clock back, so its last heartbeat looks like it is in the future, and the "silent since the cutoff?" check never matches it until the clock catches up: about 59 real minutes for every real hour the backend ran before. Meanwhile routing and the dispatcher treat it as available. The fix: count a last heartbeat later than now as silent too. Not built.
 
 - **A self-stopping lease for machines that lose contact.** This fixes the double work described under "Failure handling". A machine would stop its own job after about 8 real seconds without a successful heartbeat, which is shorter than the backend's 10-second `OFFLINE` timeout, and queue a `JOB_CANCELLED` event. By the time the backend calls the machine `OFFLINE` and moves its work, it has already stopped. This is how real machines guard against a lost network, but v1 leaves it out: the simulator's network outages are short, and the backend's data stays correct without it. Not built.

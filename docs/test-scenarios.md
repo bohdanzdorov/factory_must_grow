@@ -80,12 +80,12 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 
 ## Offline and recovery
 
-| Scenario                           | Expected result                                    | Covered by                                   |
-| ---------------------------------- | -------------------------------------------------- | -------------------------------------------- |
-| Heartbeats stop                    | `OFFLINE`, same reroute as a failure               | `machine-failure.test.ts`, `reroute.test.ts` |
-| Machine was actually still running | Late completion changes nothing, `CANCEL_JOB` sent | `reroute.test.ts`, `job-events.test.ts`      |
-| Machine reset                      | Eligible again, `BLOCKED` orders retried           | `recovery.test.ts`                           |
-| Retry still finds no machine       | Order stays `BLOCKED`, no new decision stored      | `recovery.test.ts`                           |
+| Scenario                           | Expected result                                                    | Covered by                                   |
+| ---------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
+| Heartbeats stop                    | `OFFLINE`, same reroute as a failure                               | `machine-failure.test.ts`, `reroute.test.ts` |
+| Machine was actually still running | Late completion changes nothing, `CANCEL_JOB` sent                 | `reroute.test.ts`, `job-events.test.ts`      |
+| Machine reset                      | Eligible again, `BLOCKED` orders retried                           | `recovery.test.ts`                           |
+| Retry still finds no machine       | Order stays `BLOCKED`; no duplicate "no eligible machine" decision | `recovery.test.ts`                           |
 
 ## Site down
 

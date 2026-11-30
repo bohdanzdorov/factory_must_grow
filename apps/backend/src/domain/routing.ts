@@ -2,8 +2,8 @@
 //
 // This is a pure function: everything it needs is passed in as arguments, it reads nothing
 // from the database or the clock, and it changes nothing. The same input always gives the
-// same result, which makes it easy to test and to explain. The caller (the routing service,
-// W2-04) loads the data, calls `routeOrder`, and saves the decision.
+// same result, which makes it easy to test and to explain. The caller (proposeRoute in
+// operations/propose-route.ts) loads the data, calls `routeOrder`, and saves the decision.
 //
 // The rules are documented in docs/design-decisions.md under "Routing".
 import type {
