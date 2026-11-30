@@ -6,11 +6,13 @@ Seeding **replaces all data**, including orders created through the API. It runs
 
 ## Sites
 
-| Id    | Name    | Country |
-| ----- | ------- | ------- |
-| `HAM` | Hamburg | DE      |
-| `LON` | London  | GB      |
-| `KYI` | Kyiv    | UA      |
+| Id    | Name    | Country | City    | Latitude, longitude |
+| ----- | ------- | ------- | ------- | ------------------- |
+| `HAM` | Hamburg | DE      | Hamburg | 53.5511, 9.9937     |
+| `LON` | London  | GB      | London  | 51.5072, -0.1276    |
+| `KYI` | Kyiv    | UA      | Kyiv    | 50.4501, 30.5234    |
+
+The coordinates place each site on the network map.
 
 ## Machines
 

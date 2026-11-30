@@ -2,10 +2,25 @@
 // keep that file in sync when changing this one.
 import type { Capability } from '../src/generated/prisma/enums.js';
 
+// Latitude and longitude place each site on the network map.
 export const sites = [
-  { id: 'HAM', name: 'Hamburg', country: 'DE' },
-  { id: 'LON', name: 'London', country: 'GB' },
-  { id: 'KYI', name: 'Kyiv', country: 'UA' },
+  {
+    id: 'HAM',
+    name: 'Hamburg',
+    country: 'DE',
+    city: 'Hamburg',
+    latitude: 53.5511,
+    longitude: 9.9937,
+  },
+  {
+    id: 'LON',
+    name: 'London',
+    country: 'GB',
+    city: 'London',
+    latitude: 51.5072,
+    longitude: -0.1276,
+  },
+  { id: 'KYI', name: 'Kyiv', country: 'UA', city: 'Kyiv', latitude: 50.4501, longitude: 30.5234 },
 ];
 
 interface SeedMachine {

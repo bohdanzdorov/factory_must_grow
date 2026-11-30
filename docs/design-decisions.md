@@ -337,6 +337,25 @@ A failed machine comes back in one of two ways (`operations/machine-recovery.ts`
 - **`UP`:** the site is available again. Its machines come back on their next heartbeat (see "Recovery"), and each one coming back asks for blocked orders to be retried.
 - `Site.status` stays the gate for routing, so a machine's heartbeat cannot make it available while its site is down.
 
+## Operator actions
+
+The network map's site panel lets an operator break and repair machines, for demos and drills. Like taking a site down, these come from the UI and are not protected by the ingest token: v1 has no login.
+
+| Endpoint                       | Queues  | Allowed when the machine is | Machine confirms with |
+| ------------------------------ | ------- | --------------------------- | --------------------- |
+| `POST /api/machines/:id/fail`  | `FAIL`  | `IDLE` or `RUNNING`         | `MACHINE_FAILURE`     |
+| `POST /api/machines/:id/reset` | `RESET` | `ERROR`                     | `MACHINE_RESET`       |
+
+- **They only queue a command; they don't change the machine.** The answer is `202 Accepted` with the command. The machine gets it with its next heartbeat, and its status changes when its event arrives, through the same code as a real breakdown or repair (see "Failure detection" and "Recovery"). So the demo exercises the real path, duplicates and all, rather than a shortcut.
+- **Any other status gets 409.** An `OFFLINE` machine would never receive a `FAIL`, and an `ERROR` one has already failed. An `OFFLINE` machine needs no `RESET`: it comes back with its heartbeats.
+- **Asking again while the command is still open returns that command** instead of queuing a second one, so a double-click is harmless. The machine's row is locked first (`FOR NO KEY UPDATE`), so two clicks at the same moment can't both see no open command.
+- **A `FAIL` stays queued if the machine goes `OFFLINE` before collecting it**, and the machine fails as soon as it reconnects, which may be much later. This is deliberate: the operator asked for that machine to fail, and it does once it can hear the request. Failure handling cancels only `START_JOB`s (see "Failure handling"), so the `FAIL` isn't touched. While the machine is `OFFLINE`, asking again gets 409.
+
+The panel reads two more endpoints, polled every 2 seconds while it is open:
+
+- `GET /api/sites/:id/queue`: each machine with its active jobs (`PLANNED` or `RUNNING`), `RUNNING` first, then by planned start, with each job's decision and order. A `PLANNED` job may belong to a proposal nobody has approved yet, so its decision status is included. The schedule timeline (W4-03) uses it too.
+- `GET /api/sites/:id/events?limit=30`: the site's latest machine events, newest first. Stale events are listed and marked. Duplicates are not stored, so they never appear.
+
 ## Time
 
 The demo runs on a simulated clock that is faster than real time, set by `CLOCK_SCALE` (default 60, so a 30-minute job takes 30 real seconds). It starts at the real time when the process starts.

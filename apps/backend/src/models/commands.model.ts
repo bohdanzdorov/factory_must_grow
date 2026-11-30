@@ -15,6 +15,14 @@ export function commandsModel(db: DbClient) {
       });
     },
 
+    // The machine's oldest open (PENDING or DELIVERED) command of this type, or null.
+    findOpenOfType(machineId: string, type: CommandType): Promise<Command | null> {
+      return db.command.findFirst({
+        where: { machineId, type, status: { in: OPEN_COMMAND_STATUSES } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+    },
+
     // PENDING → DELIVERED for these commands; returns how many changed.
     async markDelivered(ids: string[]): Promise<number> {
       if (ids.length === 0) return 0;

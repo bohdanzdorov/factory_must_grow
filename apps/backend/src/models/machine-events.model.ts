@@ -1,5 +1,5 @@
 import type { DbClient } from '../config/prisma.js';
-import type { MachineEventType, Prisma } from '../generated/prisma/client.js';
+import type { MachineEvent, MachineEventType, Prisma } from '../generated/prisma/client.js';
 
 export interface NewMachineEvent {
   machineId: string;
@@ -24,6 +24,15 @@ export function machineEventsModel(db: DbClient) {
     async insertIfNew(event: NewMachineEvent): Promise<boolean> {
       const { count } = await db.machineEvent.createMany({ data: [event], skipDuplicates: true });
       return count === 1;
+    },
+
+    // The latest `limit` events from the site's machines, newest first.
+    findRecentBySite(siteId: string, limit: number): Promise<MachineEvent[]> {
+      return db.machineEvent.findMany({
+        where: { machine: { siteId } },
+        orderBy: [{ receivedAt: 'desc' }, { seq: 'desc' }],
+        take: limit,
+      });
     },
   };
 }

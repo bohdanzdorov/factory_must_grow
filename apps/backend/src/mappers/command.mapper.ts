@@ -1,4 +1,8 @@
-import { MachineCommandSchema, type MachineCommand } from '@factorymustgrow/shared';
+import {
+  MachineCommandSchema,
+  type MachineCommand,
+  type QueuedCommand,
+} from '@factorymustgrow/shared';
 import type { Command } from '../generated/prisma/client.js';
 
 // Database record → command in a heartbeat response. The payload is JSON in the database,
@@ -11,4 +15,15 @@ export function toMachineCommand(record: Command): MachineCommand | null {
   });
 
   return parsed.success ? parsed.data : null;
+}
+
+// Database record → API response for a command an operator queued. `type` is passed in
+// because the record's type is any CommandType, while an operator can only queue these two.
+export function toQueuedCommand(record: Command, type: QueuedCommand['type']): QueuedCommand {
+  return {
+    id: record.id,
+    machineId: record.machineId,
+    type,
+    createdAt: record.createdAt.toISOString(),
+  };
 }

@@ -97,3 +97,12 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 | Site set down while unreachable           | Work rerouted without `FAIL` arriving | `recovery.test.ts`          |
 | Heartbeat from a machine at a down site   | It stays unavailable                  | `recovery.test.ts`          |
 | Failure arrives after a site already fell | Nothing is released twice             | `failure-scenarios.test.ts` |
+
+## Operator actions
+
+| Scenario                               | Expected result                                   | Covered by         |
+| -------------------------------------- | ------------------------------------------------- | ------------------ |
+| Fail an `IDLE` or `RUNNING` machine    | `FAIL` queued; status unchanged until it confirms | `machines.test.ts` |
+| Fail an `ERROR` or `OFFLINE` machine   | 409, nothing queued                               | `machines.test.ts` |
+| Fail clicked twice, or twice at once   | One `FAIL`                                        | `machines.test.ts` |
+| Reset a machine that is not in `ERROR` | 409                                               | `machines.test.ts` |

@@ -115,10 +115,14 @@ enum CommandStatus {
 }
 
 model Site {
-  id      String     @id
-  name    String
-  country String
-  status  SiteStatus @default(UP)
+  id        String     @id
+  name      String
+  country   String
+  city      String
+  // Where the site's marker goes on the network map, in degrees (WGS 84).
+  latitude  Float
+  longitude Float
+  status    SiteStatus @default(UP)
 
   machines          Machine[]
   shippingLeadTimes ShippingLeadTime[]

@@ -1,7 +1,15 @@
-import type { Site, SiteDetail, UpdateSiteStatus } from '@factorymustgrow/shared';
+import type {
+  ListSiteEventsQuery,
+  Site,
+  SiteDetail,
+  SiteEvent,
+  SiteQueue,
+  UpdateSiteStatus,
+} from '@factorymustgrow/shared';
 import { db, inBookingTransaction, transaction } from '../config/database.js';
 import { HttpError } from '../errors/http-error.js';
-import { toSite, toSiteDetail } from '../mappers/site.mapper.js';
+import { toSiteEvent } from '../mappers/machine-event.mapper.js';
+import { toSite, toSiteDetail, toSiteQueue } from '../mappers/site.mapper.js';
 import { requestBlockedOrderRetry } from '../operations/blocked-orders.js';
 import { handleMachineFailure } from '../operations/machine-failure.js';
 
@@ -19,6 +27,19 @@ export async function getSite(id: string): Promise<SiteDetail> {
   }
 
   return toSiteDetail(record);
+}
+
+// What each of the site's machines is doing and has planned, for the network map's site panel.
+export async function getSiteQueue(id: string): Promise<SiteQueue> {
+  return toSiteQueue(await requireSite(db.sites.findByIdWithQueue(id), id));
+}
+
+// The latest events from the site's machines, newest first: the site panel's event log.
+export async function listSiteEvents(id: string, query: ListSiteEventsQuery): Promise<SiteEvent[]> {
+  await requireSite(db.sites.findById(id), id);
+  const records = await db.machineEvents.findRecentBySite(id, query.limit);
+
+  return records.map(toSiteEvent);
 }
 
 // An operator takes a whole site down, or brings it back. See "Site down" in

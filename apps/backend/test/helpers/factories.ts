@@ -1,5 +1,6 @@
 // Create test rows directly in the database. Every field has a default, so a test
 // only states what matters to it.
+import { randomUUID } from 'node:crypto';
 import { getClock } from '../../src/config/clock.js';
 import { prisma } from '../../src/config/prisma.js';
 import type { Prisma } from '../../src/generated/prisma/client.js';
@@ -8,6 +9,7 @@ import type {
   CommandStatus,
   CommandType,
   JobStatus,
+  MachineEventType,
   MachineStatus,
   OrderStatus,
   RoutingDecisionKind,
@@ -25,10 +27,26 @@ function nextId(prefix: string): string {
 }
 
 export function createSite(
-  overrides: { id?: string; name?: string; country?: string; status?: SiteStatus } = {},
+  overrides: {
+    id?: string;
+    name?: string;
+    country?: string;
+    city?: string;
+    latitude?: number;
+    longitude?: number;
+    status?: SiteStatus;
+  } = {},
 ) {
   return prisma.site.create({
-    data: { id: nextId('SITE'), name: 'Test site', country: 'DE', ...overrides },
+    data: {
+      id: nextId('SITE'),
+      name: 'Test site',
+      country: 'DE',
+      city: 'Hamburg',
+      latitude: 53.55,
+      longitude: 9.99,
+      ...overrides,
+    },
   });
 }
 
@@ -163,4 +181,30 @@ export async function createCommand(
   } = overrides;
 
   return prisma.command.create({ data: { ...fields, machineId, type, payload, createdAt } });
+}
+
+// A stored machine event. Without a machine, a new one is created for it.
+// By default a JOB_STARTED with no job, received at the clock's current time.
+export async function createMachineEvent(
+  overrides: {
+    machineId?: string;
+    type?: MachineEventType;
+    seq?: bigint;
+    payload?: Prisma.InputJsonValue;
+    receivedAt?: Date;
+    stale?: boolean;
+  } = {},
+) {
+  const {
+    machineId = (await createMachine()).id,
+    type = 'JOB_STARTED',
+    seq = BigInt(++counter),
+    payload = {},
+    receivedAt = getClock().now(),
+    ...fields
+  } = overrides;
+
+  return prisma.machineEvent.create({
+    data: { ...fields, machineId, eventId: randomUUID(), type, seq, payload, receivedAt },
+  });
 }

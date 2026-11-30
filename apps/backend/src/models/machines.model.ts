@@ -51,6 +51,17 @@ export function machinesModel(db: DbClient) {
       return rows[0]?.status ?? null;
     },
 
+    // Like lockAndReadStatus, but the lock is exclusive: two transactions doing this for the
+    // same machine run one after the other, so each sees what the other saved. FOR NO KEY
+    // UPDATE is the lock an UPDATE takes; it still lets other transactions add rows that
+    // refer to the machine (commands, events). Null if there is no such machine.
+    async lockForChangeAndReadStatus(id: string): Promise<MachineStatus | null> {
+      const rows = await db.$queryRaw<{ status: MachineStatus }[]>`
+        SELECT status::text AS status FROM machine WHERE id = ${id} FOR NO KEY UPDATE
+      `;
+      return rows[0]?.status ?? null;
+    },
+
     // Records when the machine was last heard from; false if there is no such machine.
     async recordHeartbeat(id: string, at: Date): Promise<boolean> {
       const { count } = await db.machine.updateMany({
