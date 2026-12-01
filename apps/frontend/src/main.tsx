@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { BrowserRouter, Route, Routes } from 'react-router';
 import { ApiError } from './api/client';
 import { Layout } from './components/layout/Layout';
 import './index.css';
+import { NetworkPage } from './pages/NetworkPage';
 import { NewOrderPage } from './pages/NewOrderPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OrderDetailPage } from './pages/OrderDetailPage';
@@ -31,7 +32,7 @@ createRoot(root).render(
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route index element={<Navigate to="/orders" replace />} />
+            <Route index element={<NetworkPage />} />
             <Route path="orders" element={<OrdersPage />} />
             <Route path="orders/new" element={<NewOrderPage />} />
             <Route path="orders/:orderId" element={<OrderDetailPage />} />

@@ -1,6 +1,6 @@
 // Data for the screens, kept fresh by polling (the plan's choice over WebSockets).
 // Actions refresh the affected data straight away instead of waiting for the next poll.
-import type { CreateOrderInput, OrderStatus } from '@factorymustgrow/shared';
+import type { CreateOrderInput, OrderStatus, SiteStatus } from '@factorymustgrow/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 
@@ -12,7 +12,14 @@ const keys = {
   decisions: (orderId: string) => ['decisions', orderId] as const,
   clock: ['clock'] as const,
   destinations: ['destinations'] as const,
+  sites: ['sites'] as const,
+  machines: ['machines'] as const,
+  siteQueue: (siteId: string) => ['site-queue', siteId] as const,
+  siteEvents: (siteId: string) => ['site-events', siteId] as const,
 };
+
+// How many events the site panel's event log shows.
+const EVENT_LOG_SIZE = 30;
 
 export function useOrders(status?: OrderStatus) {
   return useQuery({
@@ -94,6 +101,72 @@ export function useRejectDecision(orderId: string) {
   return useMutation({
     mutationFn: ({ decisionId, reason }: { decisionId: string; reason: string }) =>
       api.rejectDecision(decisionId, reason),
+    onSettled: refresh,
+  });
+}
+
+export function useSites() {
+  return useQuery({ queryKey: keys.sites, queryFn: api.listSites, refetchInterval: POLL_MS });
+}
+
+export function useMachines() {
+  return useQuery({ queryKey: keys.machines, queryFn: api.listMachines, refetchInterval: POLL_MS });
+}
+
+export function useSiteQueue(siteId: string) {
+  return useQuery({
+    queryKey: keys.siteQueue(siteId),
+    queryFn: () => api.getSiteQueue(siteId),
+    refetchInterval: POLL_MS,
+  });
+}
+
+export function useSiteEvents(siteId: string) {
+  return useQuery({
+    queryKey: keys.siteEvents(siteId),
+    queryFn: () => api.listSiteEvents(siteId, EVENT_LOG_SIZE),
+    refetchInterval: POLL_MS,
+  });
+}
+
+// After any action on a site or its machines, everything showing them reloads. A failure
+// also frees jobs and blocks orders, so the orders reload too.
+function useRefreshSite(siteId: string) {
+  const queryClient = useQueryClient();
+
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.sites }),
+      queryClient.invalidateQueries({ queryKey: keys.machines }),
+      queryClient.invalidateQueries({ queryKey: keys.siteQueue(siteId) }),
+      queryClient.invalidateQueries({ queryKey: keys.siteEvents(siteId) }),
+      queryClient.invalidateQueries({ queryKey: ['orders'] }),
+    ]);
+}
+
+export function useSetSiteStatus(siteId: string) {
+  const refresh = useRefreshSite(siteId);
+
+  return useMutation({
+    mutationFn: (status: SiteStatus) => api.setSiteStatus(siteId, status),
+    onSettled: refresh,
+  });
+}
+
+export function useFailMachine(siteId: string) {
+  const refresh = useRefreshSite(siteId);
+
+  return useMutation({
+    mutationFn: (machineId: string) => api.failMachine(machineId),
+    onSettled: refresh,
+  });
+}
+
+export function useResetMachine(siteId: string) {
+  const refresh = useRefreshSite(siteId);
+
+  return useMutation({
+    mutationFn: (machineId: string) => api.resetMachine(machineId),
     onSettled: refresh,
   });
 }

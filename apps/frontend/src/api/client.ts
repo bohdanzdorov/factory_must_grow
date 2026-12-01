@@ -4,12 +4,18 @@ import {
   ClockStateSchema,
   DestinationsSchema,
   ErrorResponseSchema,
+  MachineSchema,
   OrderDecisionResultSchema,
   OrderSchema,
+  QueuedCommandSchema,
   RoutingDecisionSchema,
+  SiteEventSchema,
+  SiteQueueSchema,
+  SiteSchema,
   type CreateOrderInput,
   type ErrorResponse,
   type OrderStatus,
+  type SiteStatus,
 } from '@factorymustgrow/shared';
 import type { ZodType } from 'zod';
 
@@ -69,4 +75,25 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     }),
+
+  listSites: () => request('/sites', SiteSchema.array()),
+
+  listMachines: () => request('/machines', MachineSchema.array()),
+
+  getSiteQueue: (siteId: string) => request(`/sites/${siteId}/queue`, SiteQueueSchema),
+
+  listSiteEvents: (siteId: string, limit: number) =>
+    request(`/sites/${siteId}/events?limit=${String(limit)}`, SiteEventSchema.array()),
+
+  setSiteStatus: (siteId: string, status: SiteStatus) =>
+    request(`/sites/${siteId}/status`, SiteSchema, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  failMachine: (machineId: string) =>
+    request(`/machines/${machineId}/fail`, QueuedCommandSchema, { method: 'POST' }),
+
+  resetMachine: (machineId: string) =>
+    request(`/machines/${machineId}/reset`, QueuedCommandSchema, { method: 'POST' }),
 };

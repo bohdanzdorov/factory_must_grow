@@ -2,8 +2,12 @@
 import type {
   Capability,
   CandidateRejectionReason,
+  JobStatus,
+  MachineEventType,
+  MachineStatus,
   OrderStatus,
   RoutingDecisionStatus,
+  SiteStatus,
 } from '@factorymustgrow/shared';
 
 const dateTime = new Intl.DateTimeFormat(undefined, {
@@ -91,4 +95,32 @@ export const decisionStatusLabels: Record<RoutingDecisionStatus, string> = {
   EXPIRED: 'Expired',
   SUPERSEDED: 'Superseded',
   NO_ELIGIBLE_MACHINE: 'No eligible machine',
+};
+
+export const siteStatusLabels: Record<SiteStatus, string> = {
+  UP: 'Up',
+  DOWN: 'Down',
+};
+
+export const machineStatusLabels: Record<MachineStatus, string> = {
+  IDLE: 'Idle',
+  RUNNING: 'Running',
+  ERROR: 'Error',
+  OFFLINE: 'Offline',
+};
+
+export const jobStatusLabels: Record<JobStatus, string> = {
+  PLANNED: 'Planned',
+  RUNNING: 'Running',
+  COMPLETE: 'Complete',
+  RELEASED: 'Released',
+  CANCELLED: 'Cancelled',
+};
+
+export const machineEventLabels: Record<MachineEventType, string> = {
+  JOB_STARTED: 'Job started',
+  JOB_COMPLETED: 'Job completed',
+  MACHINE_FAILURE: 'Machine failure',
+  JOB_CANCELLED: 'Job cancelled',
+  MACHINE_RESET: 'Machine reset',
 };
