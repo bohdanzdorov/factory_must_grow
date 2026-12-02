@@ -9,5 +9,6 @@ export * from './errors.js';
 export * from './ingest.js';
 export * from './machine.js';
 export * from './order.js';
+export * from './reroute.js';
 export * from './routing.js';
 export * from './site.js';

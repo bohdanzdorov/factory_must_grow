@@ -1,13 +1,20 @@
-// Approving and rejecting routing proposals, both first proposals and reroutes (rule 8).
+// Approving and rejecting routing proposals, both first proposals and reroutes (rule 8), and
+// approving another viable candidate instead of the proposed machine.
 // Every change is checked against the state machine in domain/order-status.ts.
-import type { OrderDecisionResult, RejectDecisionInput } from '@factorymustgrow/shared';
+import type {
+  ApproveAlternativeInput,
+  OrderDecisionResult,
+  RejectDecisionInput,
+} from '@factorymustgrow/shared';
 import { getClock } from '../config/clock.js';
 import { transaction, type Models } from '../config/database.js';
 import { canChangeDecisionStatus, canChangeOrderStatus } from '../domain/order-status.js';
+import { explainOperatorChoice } from '../domain/routing.js';
+import { isDeadlockOrWriteConflict, isJobOverlapError } from '../errors/database-errors.js';
 import { HttpError } from '../errors/http-error.js';
 import type { Order, OrderStatus, RoutingDecisionStatus } from '../generated/prisma/client.js';
 import { toOrder } from '../mappers/order.mapper.js';
-import { toRoutingDecision } from '../mappers/routing-decision.mapper.js';
+import { toCopiedCandidates, toRoutingDecision } from '../mappers/routing-decision.mapper.js';
 import type { RoutingDecisionRecord } from '../models/routing-decisions.model.js';
 import { expireProposal, isOverdue } from '../operations/expire-proposal.js';
 
@@ -39,13 +46,123 @@ export async function approveDecision(decisionId: string): Promise<OrderDecision
     return done(await reload(tx, decisionId), approvedOrder);
   });
 
-  if (outcome.kind === 'expired') {
-    throw new HttpError(
-      409,
-      'This proposal has expired because its planned start has passed. ' +
-        'The order is back in DRAFT; route it again.',
-    );
+  if (outcome.kind === 'expired') throw expiredError();
+
+  return outcome.result;
+}
+
+// Approves another viable candidate of a proposal instead of the machine routing proposed,
+// for first proposals and reroutes alike. Saved as a new APPROVED decision that replaces the
+// proposal (supersedesId), with the same candidates; the proposal becomes SUPERSEDED and keeps
+// its own explanation, so the history shows both what routing proposed and what the operator
+// chose (rule 4). See "Approving another candidate" in docs/design-decisions.md.
+//
+// Only the proposed machine held a booking. The candidate's times are a snapshot of what was
+// free when routing ran, so its slot may have been taken since: then nothing changes and the
+// operator gets 409.
+export async function approveAlternative(
+  decisionId: string,
+  input: ApproveAlternativeInput,
+): Promise<OrderDecisionResult> {
+  let outcome: Outcome;
+  try {
+    outcome = await transaction(async (tx): Promise<Outcome> => {
+      const { decision, order } = await lockDecisionAndOrder(tx, decisionId);
+      const now = getClock().now();
+
+      // Choosing the same machine twice (a double-click, a retried request) is harmless:
+      // return the decision the first request made.
+      if (decision.status === 'SUPERSEDED') {
+        const replacement = await tx.routingDecisions.findReplacement(decision.id);
+        if (replacement?.status === 'APPROVED' && replacement.chosenMachineId === input.machineId) {
+          return done(replacement, order);
+        }
+      }
+      requireProposed(decision, 'approved');
+
+      const candidate = requireViableAlternative(decision, input.machineId);
+
+      // The proposal is too late to approve at all: expire it, as approving it would.
+      if (isOverdue(decision, now)) {
+        await expireProposal(tx, decision, order);
+        return { kind: 'expired' };
+      }
+
+      const { earliestStart, finishAt } = candidate;
+      if (!earliestStart || !finishAt) {
+        throw new Error(`Viable candidate ${candidate.machineId} of ${decision.id} has no slot`);
+      }
+      if (earliestStart <= now) {
+        throw new HttpError(
+          409,
+          `The slot on ${candidate.machineId} has already started, so it can't be approved. ` +
+            'Approve the proposal, choose another machine, or reject it and route the order again.',
+        );
+      }
+
+      // Lock the machine before checking it, as routing does: a failure on it at the same
+      // moment finishes first, and this then sees it ERROR or OFFLINE.
+      await tx.machines.lockAndReadStatus(candidate.machineId);
+      await requireCanTakeWork(tx, candidate.machineId, {
+        consequence: "it can't take this order",
+        advice: 'Approve the proposal, choose another machine, or reject it and route again.',
+      });
+
+      // Replace the proposal and free its slot.
+      await changeDecisionStatus(tx, decision, 'SUPERSEDED');
+      await tx.jobs.changeStatusForDecision(decision.id, 'PLANNED', 'CANCELLED');
+
+      const chosen = await tx.routingDecisions.insert({
+        orderId: order.id,
+        kind: decision.kind,
+        status: 'APPROVED',
+        chosenMachineId: candidate.machineId,
+        explanation: explainOperatorChoice(
+          {
+            machineId: candidate.machineId,
+            siteId: candidate.machine.siteId,
+            rank: candidate.rank,
+            earliestStart,
+            finishAt,
+            arrivalAt: candidate.arrivalAt,
+            slackMinutes: candidate.slackMinutes?.toNumber() ?? null,
+          },
+          decision.chosenMachineId ?? 'machine',
+        ),
+        supersedesId: decision.id,
+        createdAt: now,
+        candidates: toCopiedCandidates(decision),
+      });
+      // Fails with a job_no_overlap error if another order took this slot since routing ran;
+      // the whole transaction then rolls back.
+      await tx.jobs.insert({
+        routingDecisionId: chosen.id,
+        machineId: candidate.machineId,
+        plannedStart: earliestStart,
+        plannedEnd: finishAt,
+      });
+      const approvedOrder = await changeOrderStatus(tx, order, 'APPROVED');
+
+      return done(await reload(tx, chosen.id), approvedOrder);
+    });
+  } catch (err) {
+    if (isJobOverlapError(err)) {
+      throw new HttpError(
+        409,
+        `The slot on ${input.machineId} was taken by another order after routing ran. ` +
+          'Approve the proposal, choose another machine, or reject it and route again.',
+      );
+    }
+    if (isDeadlockOrWriteConflict(err)) {
+      throw new HttpError(
+        409,
+        'Another request changed the same machines at the same moment. Try again.',
+      );
+    }
+    throw err;
   }
+
+  if (outcome.kind === 'expired') throw expiredError();
 
   return outcome.result;
 }
@@ -123,26 +240,74 @@ async function requireBookedOnAvailableMachine(
     );
   }
 
-  const machine = await tx.machines.findById(job.machineId);
+  await requireCanTakeWork(tx, job.machineId, {
+    consequence: "this proposal can't be approved",
+    advice: 'Reject it and route the order again.',
+  });
+}
+
+// The candidate the operator chose instead of the proposed machine: it must be one routing
+// found viable (it has a rank), and not the proposed machine itself.
+function requireViableAlternative(
+  decision: RoutingDecisionRecord,
+  machineId: string,
+): RoutingDecisionRecord['candidates'][number] {
+  if (machineId === decision.chosenMachineId) {
+    throw new HttpError(
+      400,
+      `${machineId} is already the proposed machine; approve the proposal instead.`,
+    );
+  }
+
+  const candidate = decision.candidates.find((option) => option.machineId === machineId);
+  if (!candidate) {
+    throw new HttpError(400, `${machineId} is not a candidate of decision ${decision.id}.`);
+  }
+  if (candidate.rank === null) {
+    throw new HttpError(
+      400,
+      `${machineId} was ruled out by routing (${String(candidate.rejectionReason)}), ` +
+        "so it can't be chosen.",
+    );
+  }
+
+  return candidate;
+}
+
+// Rule 3: a machine in ERROR or OFFLINE, or on a site that is DOWN, takes no new work. A
+// RUNNING machine is fine: it is only busy with other work. The message says what this means
+// for the action and what the operator can do instead.
+async function requireCanTakeWork(
+  tx: Models,
+  machineId: string,
+  refusal: { consequence: string; advice: string },
+): Promise<void> {
+  const machine = await tx.machines.findById(machineId);
   const site = machine ? await tx.sites.findById(machine.siteId) : null;
   if (!machine || !site) {
-    throw new Error(`Machine ${job.machineId} of job ${job.id} or its site does not exist`);
+    throw new Error(`Machine ${machineId} or its site does not exist`);
   }
 
   if (machine.status === 'ERROR' || machine.status === 'OFFLINE') {
     throw new HttpError(
       409,
-      `Machine ${machine.id} is ${machine.status}, so this proposal can't be approved. ` +
-        'Reject it and route the order again.',
+      `Machine ${machine.id} is ${machine.status}, so ${refusal.consequence}. ${refusal.advice}`,
     );
   }
   if (site.status !== 'UP') {
     throw new HttpError(
       409,
-      `Site ${site.id} is ${site.status}, so this proposal can't be approved. ` +
-        'Reject it and route the order again.',
+      `Site ${site.id} is ${site.status}, so ${refusal.consequence}. ${refusal.advice}`,
     );
   }
+}
+
+function expiredError(): HttpError {
+  return new HttpError(
+    409,
+    'This proposal has expired because its planned start has passed. ' +
+      'The order is back in DRAFT; route it again.',
+  );
 }
 
 async function changeDecisionStatus(

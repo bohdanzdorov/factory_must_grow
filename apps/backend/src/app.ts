@@ -9,6 +9,7 @@ import { healthRouter } from './routers/health.router.js';
 import { ingestRouter } from './routers/ingest.router.js';
 import { machinesRouter } from './routers/machines.router.js';
 import { ordersRouter } from './routers/orders.router.js';
+import { reroutesRouter } from './routers/reroutes.router.js';
 import { routingRouter } from './routers/routing.router.js';
 import { sitesRouter } from './routers/sites.router.js';
 
@@ -28,6 +29,7 @@ export function createApp(): Express {
   app.use('/api/orders', ordersRouter);
   app.use('/api/orders', routingRouter);
   app.use('/api/decisions', decisionsRouter);
+  app.use('/api/reroutes', reroutesRouter);
 
   app.use(notFound);
   app.use(errorHandler);

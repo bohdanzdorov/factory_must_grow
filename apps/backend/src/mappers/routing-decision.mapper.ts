@@ -18,6 +18,20 @@ export function toNewCandidates(result: RoutingResult): NewRoutingCandidate[] {
   }));
 }
 
+// A stored decision's candidates → candidate rows for a new decision that keeps them: the
+// operator's choice of another candidate is made from this same snapshot.
+export function toCopiedCandidates(record: RoutingDecisionRecord): NewRoutingCandidate[] {
+  return record.candidates.map((candidate) => ({
+    machineId: candidate.machineId,
+    rank: candidate.rank,
+    rejectionReason: candidate.rejectionReason,
+    earliestStart: candidate.earliestStart,
+    finishAt: candidate.finishAt,
+    arrivalAt: candidate.arrivalAt,
+    slackMinutes: candidate.slackMinutes?.toNumber() ?? null,
+  }));
+}
+
 // Database record → API response.
 export function toRoutingDecision(record: RoutingDecisionRecord): RoutingDecision {
   return {

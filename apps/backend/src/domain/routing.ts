@@ -382,6 +382,21 @@ function explain(
   return reasons ? `${summary}; rejected: ${reasons}.` : `${summary}.`;
 }
 
+// The explanation of a decision where the operator approved another viable candidate instead
+// of the machine routing proposed (approveAlternative in services/decisions.service.ts). The
+// replaced proposal keeps its own explanation of why routing preferred its machine.
+export function explainOperatorChoice(
+  chosen: Omit<RoutingCandidate, 'rejectionReason'>,
+  proposedMachineId: string,
+): string {
+  return (
+    `Operator chose ${chosen.machineId} at ${chosen.siteId} (rank ${String(chosen.rank)}) ` +
+    `instead of the proposed ${proposedMachineId}: starts ${iso(chosen.earliestStart)}, ` +
+    `finishes ${iso(chosen.finishAt)}, arrives ${iso(chosen.arrivalAt)} with ` +
+    `${formatMinutes(chosen.slackMinutes ?? 0)} to spare.`
+  );
+}
+
 function iso(date: Date | null): string {
   return date ? date.toISOString() : 'unknown';
 }

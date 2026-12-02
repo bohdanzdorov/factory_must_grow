@@ -28,13 +28,17 @@ export interface NewRoutingDecision {
 }
 
 // A decision with everything shown alongside it: its candidates (with each machine's site)
-// in rank order, then rejected ones by machine id, and the jobs it booked.
+// in rank order, then rejected ones by machine id, and the jobs it booked (with each
+// machine's site).
 const decisionInclude = {
   candidates: {
     include: { machine: { select: { siteId: true } } },
     orderBy: [{ rank: { sort: 'asc', nulls: 'last' } }, { machineId: 'asc' }],
   },
-  jobs: { orderBy: { plannedStart: 'asc' } },
+  jobs: {
+    include: { machine: { select: { siteId: true } } },
+    orderBy: { plannedStart: 'asc' },
+  },
 } satisfies Prisma.RoutingDecisionInclude;
 
 export type RoutingDecisionRecord = Prisma.RoutingDecisionGetPayload<{
@@ -61,6 +65,24 @@ export function routingDecisionsModel(db: DbClient) {
     findByOrderId(orderId: string): Promise<RoutingDecisionRecord[]> {
       return db.routingDecision.findMany({
         where: { orderId },
+        include: decisionInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      });
+    },
+
+    // Every decision of these orders, newest first.
+    findByOrderIds(orderIds: string[]): Promise<RoutingDecisionRecord[]> {
+      return db.routingDecision.findMany({
+        where: { orderId: { in: orderIds } },
+        include: decisionInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      });
+    },
+
+    // The decision that replaced this one (its supersedesId points here), or null.
+    findReplacement(id: string): Promise<RoutingDecisionRecord | null> {
+      return db.routingDecision.findFirst({
+        where: { supersedesId: id },
         include: decisionInclude,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       });

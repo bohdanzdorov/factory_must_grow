@@ -18,14 +18,23 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 
 ## Approval
 
-| Scenario                                | Expected result                       | Covered by                                      |
-| --------------------------------------- | ------------------------------------- | ----------------------------------------------- |
-| Double-click approve                    | The second click changes nothing      | `decisions.test.ts`                             |
-| Reject, then route again                | The rejected machine is excluded      | `decisions.test.ts`, `routing-endpoint.test.ts` |
-| Reject, with no other machine available | `BLOCKED`, with a reason              | **not covered**                                 |
-| Not approved by `plannedStart`          | `EXPIRED`, job `CANCELLED`, slot free | `decisions.test.ts`, `dispatcher.test.ts`       |
-| Approve at the moment it expires        | Exactly one outcome wins              | `dispatcher.test.ts`                            |
-| `plannedStart` arrives before approval  | The dispatcher does not start the job | `dispatcher.test.ts`                            |
+| Scenario                                         | Expected result                                               | Covered by                                      |
+| ------------------------------------------------ | ------------------------------------------------------------- | ----------------------------------------------- |
+| Double-click approve                             | The second click changes nothing                              | `decisions.test.ts`                             |
+| Reject, then route again                         | The rejected machine is excluded                              | `decisions.test.ts`, `routing-endpoint.test.ts` |
+| Reject, with no other machine available          | `BLOCKED`, with a reason                                      | **not covered**                                 |
+| Not approved by `plannedStart`                   | `EXPIRED`, job `CANCELLED`, slot free                         | `decisions.test.ts`, `dispatcher.test.ts`       |
+| Approve at the moment it expires                 | Exactly one outcome wins                                      | `dispatcher.test.ts`                            |
+| `plannedStart` arrives before approval           | The dispatcher does not start the job                         | `dispatcher.test.ts`                            |
+| Approve another viable candidate                 | New `APPROVED` decision replaces the proposal; old slot freed | `approve-alternative.test.ts`                   |
+| Approve another candidate of a reroute           | Order `APPROVED`; the released job stays `RELEASED`           | `approve-alternative.test.ts`                   |
+| Another order took the candidate's slot          | 409, the proposal unchanged and still approvable              | `approve-alternative.test.ts`                   |
+| Candidate's machine or site unavailable          | 409, nothing changed                                          | `approve-alternative.test.ts`                   |
+| Candidate is the proposed or a ruled-out machine | 400, nothing changed                                          | `approve-alternative.test.ts`                   |
+| Same alternative approved twice                  | One decision, one job                                         | `approve-alternative.test.ts`                   |
+| Chosen machine fails later                       | The reroute links to the chosen decision                      | `approve-alternative.test.ts`                   |
+| Reroute waiting for review                       | Listed with its proposal and released job                     | `reroutes.test.ts`                              |
+| Reroute after the proposed machine also failed   | Still shows the job the first failure released                | `reroutes.test.ts`                              |
 
 ## Events
 

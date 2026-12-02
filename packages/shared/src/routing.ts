@@ -43,7 +43,8 @@ export const RoutingDecisionSchema = z.object({
   explanation: z.string(),
   // The operator's reason for rejecting the proposal. Null unless REJECTED.
   rejectionNote: z.string().nullable(),
-  // The decision this one replaces, for reroutes.
+  // The decision this one replaces: for a reroute, the decision whose machine failed; for an
+  // operator's choice of another candidate, the proposal it replaced.
   supersedesId: z.string().nullable(),
   createdAt: z.iso.datetime(),
   // Viable machines by rank, then rejected machines by id.
@@ -66,3 +67,10 @@ export const RejectDecisionSchema = z.object({
   reason: z.string().trim().min(1).max(500),
 });
 export type RejectDecisionInput = z.infer<typeof RejectDecisionSchema>;
+
+// Body of POST /api/decisions/:id/approve-alternative: a viable candidate of the proposal, to
+// approve instead of the machine routing proposed.
+export const ApproveAlternativeSchema = z.object({
+  machineId: z.string().trim().min(1),
+});
+export type ApproveAlternativeInput = z.infer<typeof ApproveAlternativeSchema>;
