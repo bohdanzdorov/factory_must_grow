@@ -1,4 +1,5 @@
 import { NavLink, Outlet, useMatch } from 'react-router';
+import { useReroutes } from '../../api/queries';
 import { SimulatedClock } from './SimulatedClock';
 
 const navLinkClassName = ({ isActive }: { isActive: boolean }) =>
@@ -8,6 +9,7 @@ const navLinkClassName = ({ isActive }: { isActive: boolean }) =>
 // The network map (the home page) fills the rest of the window; other pages are centred.
 export function Layout() {
   const isNetwork = useMatch({ path: '/', end: true }) !== null;
+  const waitingReroutes = useReroutes().data?.length ?? 0;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -23,6 +25,19 @@ export function Layout() {
               </NavLink>
               <NavLink to="/orders" className={navLinkClassName}>
                 Orders
+              </NavLink>
+              <NavLink to="/reroutes" className={navLinkClassName}>
+                <span className="inline-flex items-center gap-1.5">
+                  Reroutes
+                  {waitingReroutes > 0 && (
+                    <span
+                      className="rounded-full bg-amber-500 px-1.5 text-xs leading-5 font-semibold text-white tabular-nums"
+                      title={`${String(waitingReroutes)} waiting for review`}
+                    >
+                      {waitingReroutes}
+                    </span>
+                  )}
+                </span>
               </NavLink>
             </nav>
           </div>

@@ -40,22 +40,22 @@ The database itself refuses to double-book a machine, so the rule holds even if 
 
 ## Status meanings
 
-| Decision status       | Meaning                                              |
-| --------------------- | ---------------------------------------------------- |
-| `PROPOSED`            | Waiting for operator approval; its job holds a slot  |
-| `APPROVED`            | Accepted by the operator                             |
-| `REJECTED`            | Declined by the operator                             |
-| `EXPIRED`             | Not approved by the job's `plannedStart`             |
-| `SUPERSEDED`          | Replaced because its machine failed before approval  |
-| `NO_ELIGIBLE_MACHINE` | Routing ran and found no machine; nothing to approve |
+| Decision status       | Meaning                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `PROPOSED`            | Waiting for operator approval; its job holds a slot                                   |
+| `APPROVED`            | Accepted by the operator                                                              |
+| `REJECTED`            | Declined by the operator                                                              |
+| `EXPIRED`             | Not approved by the job's `plannedStart`                                              |
+| `SUPERSEDED`          | Replaced before approval: its machine failed, or the operator chose another candidate |
+| `NO_ELIGIBLE_MACHINE` | Routing ran and found no machine; nothing to approve                                  |
 
-| Job status  | Meaning                                                                                                         |
-| ----------- | --------------------------------------------------------------------------------------------------------------- |
-| `PLANNED`   | Holds a slot on the machine                                                                                     |
-| `RUNNING`   | In production                                                                                                   |
-| `COMPLETE`  | Finished                                                                                                        |
-| `RELEASED`  | Approved work taken off its machine, because the machine failed or the job was stopped mid-run; kept as history |
-| `CANCELLED` | Never ran: its proposal was rejected, expired, or replaced after its machine failed                             |
+| Job status  | Meaning                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `PLANNED`   | Holds a slot on the machine                                                                                              |
+| `RUNNING`   | In production                                                                                                            |
+| `COMPLETE`  | Finished                                                                                                                 |
+| `RELEASED`  | Approved work taken off its machine, because the machine failed or the job was stopped mid-run; kept as history          |
+| `CANCELLED` | Never ran: its proposal was rejected, expired, or replaced (its machine failed, or the operator chose another candidate) |
 
 ## Routing
 
@@ -102,11 +102,12 @@ Implemented as a pure function, `routeOrder` in `apps/backend/src/domain/routing
 
 `POST /api/decisions/:id/approve` and `POST /api/decisions/:id/reject` (in `services/decisions.service.ts`) work the same for first proposals and reroutes.
 
-| Action           | Decision                                            | Job                     | Order                                      |
-| ---------------- | --------------------------------------------------- | ----------------------- | ------------------------------------------ |
-| Approve          | `PROPOSED` → `APPROVED`                             | stays `PLANNED`         | `ROUTED` or `REROUTE_PENDING` → `APPROVED` |
-| Reject           | `PROPOSED` → `REJECTED`, with the operator's reason | `PLANNED` → `CANCELLED` | → `DRAFT`                                  |
-| Approve too late | `PROPOSED` → `EXPIRED`                              | `PLANNED` → `CANCELLED` | → `DRAFT`                                  |
+| Action                    | Decision                                                  | Job                                               | Order                                      |
+| ------------------------- | --------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------ |
+| Approve                   | `PROPOSED` → `APPROVED`                                   | stays `PLANNED`                                   | `ROUTED` or `REROUTE_PENDING` → `APPROVED` |
+| Reject                    | `PROPOSED` → `REJECTED`, with the operator's reason       | `PLANNED` → `CANCELLED`                           | → `DRAFT`                                  |
+| Approve too late          | `PROPOSED` → `EXPIRED`                                    | `PLANNED` → `CANCELLED`                           | → `DRAFT`                                  |
+| Approve another candidate | `PROPOSED` → `SUPERSEDED`, plus a new `APPROVED` decision | `PLANNED` → `CANCELLED`, plus a new `PLANNED` job | `ROUTED` or `REROUTE_PENDING` → `APPROVED` |
 
 - **Rejecting requires a reason** (1–500 characters), saved as `rejectionNote` on the decision. It is the operator's own words, separate from the machine-level rejection reasons on candidates.
 - **Approving after the job's planned start has passed** expires the proposal on the spot and returns 409. The expiry is saved even though the request fails: the transaction returns an "expired" result, and the 409 is raised only after it commits. The dispatcher does the same for proposals nobody touches (see "Dispatcher").
@@ -115,6 +116,26 @@ Implemented as a pure function, `routeOrder` in `apps/backend/src/domain/routing
 - **Repeating the same action is harmless:** approving an approved decision, or rejecting a rejected one, returns 200 with the current state. The first rejection reason is kept. A conflicting action, such as approving a rejected decision, returns 409.
 - **An order's current decision is its open one**: a decision no other decision replaces (no reroute points at it through `supersedesId`). Not simply the newest by `createdAt`: two decisions can be made in the same simulated millisecond, and then "newest" is a coin toss. After an approved reroute, an order has two `APPROVED` decisions: the original, whose job is now `RELEASED`, and the reroute that replaces it. Both are historically true, so neither is changed; screens show the open decision as current and the rest as history.
 - **Two layers stop approve and reject from both winning:** the order row is locked for the whole transaction, and the decision only changes if its status is still the one that was read. Removing both lets a concurrent approve and reject both succeed; a test runs six such races at once to catch that.
+
+### Approving another candidate
+
+`POST /api/decisions/:id/approve-alternative` with `{ machineId }` approves a viable candidate of a proposal instead of the machine routing proposed, for first proposals and reroutes alike. Without it, getting rank 2 meant rejecting rank 1 and routing again, and the new proposal started later than rank 2 could have, because "now" had moved on.
+
+- **It is saved as a new decision.** The new decision is `APPROVED`, with the same kind and a copy of the proposal's candidates, the chosen machine, and `supersedesId` pointing at the proposal. Its explanation says who chose what: "Operator chose LON-1 at LON (rank 2) instead of the proposed HAM-1: …". The proposal becomes `SUPERSEDED` and keeps its own explanation. Changing the proposal in place would have lost what routing recommended and why (rule 4). `REJECTED` was not used for the proposal: routing never proposes a rejected machine again for that order, and rank 1 was not refused, only passed over.
+- **The new decision is the order's open one**, so if its machine fails later, the reroute links to it like any approved decision (see "Failure handling").
+- **Only the proposed machine held a booking.** The candidates' times are a snapshot of what was free when routing ran. The chosen slot is booked as a new `PLANNED` job in the same transaction that cancels the proposal's job. If another order took the slot since, `job_no_overlap` fails, everything rolls back, and the operator gets 409 with the proposal unchanged and still approvable. It is not retried: a retry would mean routing again, which is the operator's choice.
+- **The same checks as approving:** the decision must still be `PROPOSED` (409 otherwise); the chosen machine must not be `ERROR` or `OFFLINE` and its site must be `UP` (409); the chosen machine is locked first, as routing does, so a failure on it at the same moment finishes before the check. A proposal past its own `plannedStart` expires, exactly as approving it would. A chosen slot that has already started is refused (409) without expiring the proposal, which may still be approvable.
+- **Only viable candidates:** the proposed machine itself, a machine routing ruled out (no rank), or a machine that is not a candidate gives 400.
+- **Repeating the same choice is harmless:** if the proposal was already replaced by an `APPROVED` decision for the same machine, that decision is returned. A different choice after that gets 409, because the proposal is no longer `PROPOSED`.
+
+### Reroute review
+
+`GET /api/reroutes` (in `services/reroutes.service.ts`) lists every `REROUTE_PENDING` order with its open reroute proposal and the job its machine's failure released, for the operator's review screen. The proposal that expires first (its booked job starts soonest) comes first.
+
+- **The released job** is found by following `supersedesId` back from the proposal to the nearest decision with a `RELEASED` job. Usually that is one step back, the approved decision whose machine failed. It is further back when a reroute found no machine at first, or when an earlier reroute's machine failed before approval. After an approved reroute fails too, the nearest one is the reroute's own job, which is the work actually lost. It is null when the failure only replaced a proposal nobody had approved.
+- Orders and decisions are read in two queries; an order approved or rejected in between has no open proposal any more and is left out.
+- **The screen** (`/reroutes`, `pages/ReroutesPage.tsx`) polls this list every 2 seconds, like every other screen. Each card shows the released job, then the proposal with its explanation, approve and reject, and an "Approve instead" button on each other viable candidate. The header's Reroutes link shows how many are waiting, and a proposed reroute job in the network map's site panel links to its card (`/reroutes#reroute-<orderId>`).
+- **Every action on one order's proposal disables the others** (approve, approve instead, reject), through a shared TanStack Query mutation key, because they sit in different components. After any of them, the reroute list and the site queues reload straight away.
 
 ## Status changes
 

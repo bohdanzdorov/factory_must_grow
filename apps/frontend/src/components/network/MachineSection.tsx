@@ -3,6 +3,7 @@ import type { SiteQueue } from '@factorymustgrow/shared';
 import { Link } from 'react-router';
 import { capabilityLabels, formatDateTime } from '../../lib/format';
 import { DecisionStatusBadge } from '../order-detail/DecisionStatusBadge';
+import { rerouteAnchor } from '../reroutes/RerouteCard';
 import { MachineActions } from './MachineActions';
 import { JobStatusBadge, MachineStatusBadge } from './StatusBadges';
 
@@ -45,9 +46,17 @@ export function MachineSection({ machine, siteId }: { machine: QueueMachine; sit
                   {formatDateTime(job.plannedStart)} – {formatDateTime(job.plannedEnd)}
                 </span>
                 <span className="flex items-center gap-1">
-                  {job.decision.kind === 'REROUTE' && (
-                    <span className="text-slate-500">Reroute</span>
-                  )}
+                  {job.decision.kind === 'REROUTE' &&
+                    (job.decision.status === 'PROPOSED' ? (
+                      <Link
+                        to={`/reroutes#${rerouteAnchor(job.order.id)}`}
+                        className="font-medium text-amber-800 hover:underline"
+                      >
+                        Review reroute
+                      </Link>
+                    ) : (
+                      <span className="text-slate-500">Reroute</span>
+                    ))}
                   <DecisionStatusBadge status={job.decision.status} />
                 </span>
               </div>

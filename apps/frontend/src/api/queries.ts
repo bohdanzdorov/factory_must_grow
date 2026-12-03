@@ -1,7 +1,7 @@
 // Data for the screens, kept fresh by polling (the plan's choice over WebSockets).
 // Actions refresh the affected data straight away instead of waiting for the next poll.
 import type { CreateOrderInput, OrderStatus, SiteStatus } from '@factorymustgrow/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 
 const POLL_MS = 2000;
@@ -16,6 +16,10 @@ const keys = {
   machines: ['machines'] as const,
   siteQueue: (siteId: string) => ['site-queue', siteId] as const,
   siteEvents: (siteId: string) => ['site-events', siteId] as const,
+  reroutes: ['reroutes'] as const,
+  // Every action on an order's proposal (approve, approve another machine, reject) shares
+  // this key, so a screen can tell when any of them is running.
+  proposalAction: (orderId: string) => ['proposal-action', orderId] as const,
 };
 
 // How many events the site panel's event log shows.
@@ -68,7 +72,13 @@ export function useCreateOrder() {
   });
 }
 
-// After any action on an order, everything showing it reloads.
+// The reroutes waiting for an operator. Polled on every page, for the count in the header.
+export function useReroutes() {
+  return useQuery({ queryKey: keys.reroutes, queryFn: api.listReroutes, refetchInterval: POLL_MS });
+}
+
+// After any action on an order, everything showing it reloads: its proposal may have left the
+// reroute list, and its booking may have moved to another machine's queue.
 function useRefreshOrder(orderId: string) {
   const queryClient = useQueryClient();
 
@@ -77,7 +87,14 @@ function useRefreshOrder(orderId: string) {
       queryClient.invalidateQueries({ queryKey: ['orders'] }),
       queryClient.invalidateQueries({ queryKey: keys.order(orderId) }),
       queryClient.invalidateQueries({ queryKey: keys.decisions(orderId) }),
+      queryClient.invalidateQueries({ queryKey: keys.reroutes }),
+      queryClient.invalidateQueries({ queryKey: ['site-queue'] }),
     ]);
+}
+
+// Whether any action on this order's proposal is running, from any component.
+export function useIsProposalActionRunning(orderId: string): boolean {
+  return useIsMutating({ mutationKey: keys.proposalAction(orderId) }) > 0;
 }
 
 export function useRouteOrder(orderId: string) {
@@ -90,7 +107,20 @@ export function useApproveDecision(orderId: string) {
   const refresh = useRefreshOrder(orderId);
 
   return useMutation({
+    mutationKey: keys.proposalAction(orderId),
     mutationFn: (decisionId: string) => api.approveDecision(decisionId),
+    onSettled: refresh,
+  });
+}
+
+// Approves another viable candidate of the proposal instead of the proposed machine.
+export function useApproveAlternative(orderId: string) {
+  const refresh = useRefreshOrder(orderId);
+
+  return useMutation({
+    mutationKey: keys.proposalAction(orderId),
+    mutationFn: ({ decisionId, machineId }: { decisionId: string; machineId: string }) =>
+      api.approveAlternative(decisionId, machineId),
     onSettled: refresh,
   });
 }
@@ -99,6 +129,7 @@ export function useRejectDecision(orderId: string) {
   const refresh = useRefreshOrder(orderId);
 
   return useMutation({
+    mutationKey: keys.proposalAction(orderId),
     mutationFn: ({ decisionId, reason }: { decisionId: string; reason: string }) =>
       api.rejectDecision(decisionId, reason),
     onSettled: refresh,
@@ -130,7 +161,7 @@ export function useSiteEvents(siteId: string) {
 }
 
 // After any action on a site or its machines, everything showing them reloads. A failure
-// also frees jobs and blocks orders, so the orders reload too.
+// also frees jobs and blocks orders, so the orders and reroutes reload too.
 function useRefreshSite(siteId: string) {
   const queryClient = useQueryClient();
 
@@ -141,6 +172,7 @@ function useRefreshSite(siteId: string) {
       queryClient.invalidateQueries({ queryKey: keys.siteQueue(siteId) }),
       queryClient.invalidateQueries({ queryKey: keys.siteEvents(siteId) }),
       queryClient.invalidateQueries({ queryKey: ['orders'] }),
+      queryClient.invalidateQueries({ queryKey: keys.reroutes }),
     ]);
 }
 

@@ -1,8 +1,13 @@
-// Approve or reject a proposal, with a countdown to its expiry.
+// Approve or reject a proposal, with a countdown to its expiry. Approving another machine
+// instead is in the candidates table (CandidatesTable).
 import type { RoutingDecision } from '@factorymustgrow/shared';
 import { useState, type SyntheticEvent } from 'react';
 import { ApiError } from '../../api/client';
-import { useApproveDecision, useRejectDecision } from '../../api/queries';
+import {
+  useApproveDecision,
+  useIsProposalActionRunning,
+  useRejectDecision,
+} from '../../api/queries';
 import { ErrorMessage } from '../general/ErrorMessage';
 import { ExpiryCountdown } from './ExpiryCountdown';
 
@@ -11,7 +16,8 @@ export function ProposalActions({ decision }: { decision: RoutingDecision }) {
   const reject = useRejectDecision(decision.orderId);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
-  const busy = approve.isPending || reject.isPending;
+  // Also busy while another machine is being approved from the candidates table.
+  const busy = useIsProposalActionRunning(decision.orderId);
 
   const submitReject = (event: SyntheticEvent) => {
     event.preventDefault();

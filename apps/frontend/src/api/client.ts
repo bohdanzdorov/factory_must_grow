@@ -8,6 +8,7 @@ import {
   OrderDecisionResultSchema,
   OrderSchema,
   QueuedCommandSchema,
+  RerouteReviewSchema,
   RoutingDecisionSchema,
   SiteEventSchema,
   SiteQueueSchema,
@@ -70,11 +71,19 @@ export const api = {
   approveDecision: (decisionId: string) =>
     request(`/decisions/${decisionId}/approve`, OrderDecisionResultSchema, { method: 'POST' }),
 
+  approveAlternative: (decisionId: string, machineId: string) =>
+    request(`/decisions/${decisionId}/approve-alternative`, OrderDecisionResultSchema, {
+      method: 'POST',
+      body: JSON.stringify({ machineId }),
+    }),
+
   rejectDecision: (decisionId: string, reason: string) =>
     request(`/decisions/${decisionId}/reject`, OrderDecisionResultSchema, {
       method: 'POST',
       body: JSON.stringify({ reason }),
     }),
+
+  listReroutes: () => request('/reroutes', RerouteReviewSchema.array()),
 
   listSites: () => request('/sites', SiteSchema.array()),
 

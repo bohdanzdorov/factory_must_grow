@@ -4,6 +4,7 @@ import { CandidatesTable } from './CandidatesTable';
 import { DecisionStatusBadge } from './DecisionStatusBadge';
 import { Fact } from './Fact';
 import { ProposalActions } from './ProposalActions';
+import { ProposalCandidates } from './ProposalCandidates';
 
 // One routing decision: what was chosen, why, and every machine considered.
 export function DecisionCard({ decision }: { decision: RoutingDecision }) {
@@ -38,10 +39,14 @@ export function DecisionCard({ decision }: { decision: RoutingDecision }) {
 
       {decision.status === 'PROPOSED' && <ProposalActions decision={decision} />}
 
-      <CandidatesTable
-        candidates={decision.candidates}
-        chosenMachineId={decision.chosenMachineId}
-      />
+      {decision.status === 'PROPOSED' ? (
+        <ProposalCandidates decision={decision} />
+      ) : (
+        <CandidatesTable
+          candidates={decision.candidates}
+          chosenMachineId={decision.chosenMachineId}
+        />
+      )}
     </section>
   );
 }
