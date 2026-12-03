@@ -115,3 +115,14 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 | Fail an `ERROR` or `OFFLINE` machine   | 409, nothing queued                               | `machines.test.ts` |
 | Fail clicked twice, or twice at once   | One `FAIL`                                        | `machines.test.ts` |
 | Reset a machine that is not in `ERROR` | 409                                               | `machines.test.ts` |
+
+## Schedule timeline
+
+| Scenario                                | Expected result                                      | Covered by         |
+| --------------------------------------- | ---------------------------------------------------- | ------------------ |
+| Jobs inside or across either edge       | Included, by planned start                           | `schedule.test.ts` |
+| Jobs outside, or only touching an edge  | Left out                                             | `schedule.test.ts` |
+| Finished, released and cancelled jobs   | `COMPLETE` and `RELEASED` kept; `CANCELLED` left out | `schedule.test.ts` |
+| Job still running after its planned end | Included, even before the window                     | `schedule.test.ts` |
+| Machine with nothing in the window      | Still listed, with no jobs                           | `schedule.test.ts` |
+| Missing, reversed or over-14-day window | 400                                                  | `schedule.test.ts` |

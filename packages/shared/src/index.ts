@@ -11,4 +11,5 @@ export * from './machine.js';
 export * from './order.js';
 export * from './reroute.js';
 export * from './routing.js';
+export * from './schedule.js';
 export * from './site.js';

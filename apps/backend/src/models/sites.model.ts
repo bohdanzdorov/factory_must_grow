@@ -9,6 +9,20 @@ const siteDetailInclude = {
 
 export type SiteDetailRecord = Prisma.SiteGetPayload<{ include: typeof siteDetailInclude }>;
 
+// A job with its decision and order, as a site's queue and the schedule show it.
+const queueJobInclude = {
+  routingDecision: {
+    select: {
+      id: true,
+      kind: true,
+      status: true,
+      order: { select: { id: true, partName: true, quantity: true, status: true } },
+    },
+  },
+} satisfies Prisma.JobInclude;
+
+export type QueueJobRecord = Prisma.JobGetPayload<{ include: typeof queueJobInclude }>;
+
 // Each machine with its active jobs, and each job with its decision and order.
 const siteQueueInclude = {
   machines: {
@@ -16,16 +30,7 @@ const siteQueueInclude = {
       ...machineInclude,
       jobs: {
         where: { status: { in: ACTIVE_JOB_STATUSES } },
-        include: {
-          routingDecision: {
-            select: {
-              id: true,
-              kind: true,
-              status: true,
-              order: { select: { id: true, partName: true, quantity: true, status: true } },
-            },
-          },
-        },
+        include: queueJobInclude,
         orderBy: [{ plannedStart: 'asc' }, { id: 'asc' }],
       },
     },
@@ -34,6 +39,37 @@ const siteQueueInclude = {
 } satisfies Prisma.SiteInclude;
 
 export type SiteQueueRecord = Prisma.SiteGetPayload<{ include: typeof siteQueueInclude }>;
+
+// Each machine with its jobs that overlap [from, to), except CANCELLED ones, plus its
+// RUNNING job whatever its planned times.
+function scheduleInclude(from: Date, to: Date) {
+  return {
+    machines: {
+      include: {
+        ...machineInclude,
+        jobs: {
+          where: {
+            OR: [
+              {
+                status: { not: 'CANCELLED' },
+                plannedStart: { lt: to },
+                plannedEnd: { gt: from },
+              },
+              { status: 'RUNNING' },
+            ],
+          },
+          include: queueJobInclude,
+          orderBy: [{ plannedStart: 'asc' }, { id: 'asc' }],
+        },
+      },
+      orderBy: { id: 'asc' },
+    },
+  } satisfies Prisma.SiteInclude;
+}
+
+export type SiteScheduleRecord = Prisma.SiteGetPayload<{
+  include: ReturnType<typeof scheduleInclude>;
+}>;
 
 export function sitesModel(db: DbClient) {
   return {
@@ -53,6 +89,15 @@ export function sitesModel(db: DbClient) {
     // first, in one query.
     findByIdWithQueue(id: string): Promise<SiteQueueRecord | null> {
       return db.site.findUnique({ where: { id }, include: siteQueueInclude });
+    },
+
+    // Every site with each machine's jobs that overlap the window [from, to), in one query.
+    // Overlapping, not contained: a job running across either edge is shown, cut by the
+    // screen. CANCELLED jobs are left out: they never ran. A RUNNING job is always included:
+    // it starts when its machine is free and lasts its full length from then, so it can
+    // still be running after its planned end, outside a window that starts later.
+    findAllWithSchedule(from: Date, to: Date): Promise<SiteScheduleRecord[]> {
+      return db.site.findMany({ include: scheduleInclude(from, to), orderBy: { id: 'asc' } });
     },
 
     // Sets the site's status to `to` if it isn't already; returns true if it changed. The

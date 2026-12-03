@@ -374,8 +374,20 @@ The network map's site panel lets an operator break and repair machines, for dem
 
 The panel reads two more endpoints, polled every 2 seconds while it is open:
 
-- `GET /api/sites/:id/queue`: each machine with its active jobs (`PLANNED` or `RUNNING`), `RUNNING` first, then by planned start, with each job's decision and order. A `PLANNED` job may belong to a proposal nobody has approved yet, so its decision status is included. The schedule timeline (W4-03) uses it too.
+- `GET /api/sites/:id/queue`: each machine with its active jobs (`PLANNED` or `RUNNING`), `RUNNING` first, then by planned start, with each job's decision and order. A `PLANNED` job may belong to a proposal nobody has approved yet, so its decision status is included. The schedule timeline uses the same job shape, from its own endpoint (see "Schedule timeline").
 - `GET /api/sites/:id/events?limit=30`: the site's latest machine events, newest first. Stale events are listed and marked. Duplicates are not stored, so they never appear.
+
+## Schedule timeline
+
+`GET /api/schedule?from=…&to=…` (in `services/schedule.service.ts`) returns every site and machine, each machine with its jobs that overlap the window, by planned start. Each job has the same shape as in a site's queue: status, planned times, its decision's id, kind and status, and its order.
+
+- **Its own endpoint, not the site queue.** The queue holds only active jobs, one site at a time. The timeline needs every machine at once, and history: after a failure, the demo shows the freed job on the failed machine next to its replacement elsewhere.
+- **Which jobs:** every job that overlaps `[from, to)`, including one that runs across either edge, which the screen cuts off. `COMPLETE` and `RELEASED` jobs stay, as history. `CANCELLED` ones are left out: they never ran, and every rejected or expired proposal would clutter the timeline. A job that only touches an edge (ends exactly at `from`) is left out, as there is nothing to draw.
+- **A `RUNNING` job is always included**, whatever its planned times. Jobs often run later than planned: the dispatcher starts one only when its machine is free, and it then lasts its full length (see "Dispatcher" and "Simulator"). So a job can still be running after its planned end, and a window starting after that end would leave its machine's row empty while the machine works. The screen draws a running bar until at least now.
+- **Every machine gets a row**, even with nothing in the window, so an idle machine is visibly idle.
+- **The window is required and at most 14 days**, so one request can't read the whole history; otherwise 400. The UI picks it from the simulated clock.
+- **Planned times only.** Jobs store when they were planned to run, not when they really started, finished or were freed, so a released job's bar shows its planned slot, not the moment its machine failed. The real times are in the machine events; using them is left out of v1.
+- **At scale**, the range filter uses only the `machineId` index. That is fine for ten machines; at 100 sites it would need a GiST index on `(machine_id, time range)` like `job_no_overlap`'s. That one can't be reused: it covers only active jobs, and the timeline also reads finished and released ones.
 
 ## Time
 

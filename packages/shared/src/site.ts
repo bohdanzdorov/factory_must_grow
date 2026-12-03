@@ -26,7 +26,8 @@ export const SiteDetailSchema = SiteSchema.extend({
 });
 export type SiteDetail = z.infer<typeof SiteDetailSchema>;
 
-// One active job (PLANNED or RUNNING) in a machine's queue, with its decision and its order.
+// One job on a machine, with its decision and its order: an active job (PLANNED or RUNNING)
+// in a site's queue, or any job but a CANCELLED one in the schedule (schedule.ts).
 // A PLANNED job may belong to a proposal nobody has approved yet: see decision.status.
 export const QueueJobSchema = z.object({
   id: z.string(),

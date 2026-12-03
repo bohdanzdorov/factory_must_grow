@@ -11,6 +11,7 @@ import { machinesRouter } from './routers/machines.router.js';
 import { ordersRouter } from './routers/orders.router.js';
 import { reroutesRouter } from './routers/reroutes.router.js';
 import { routingRouter } from './routers/routing.router.js';
+import { scheduleRouter } from './routers/schedule.router.js';
 import { sitesRouter } from './routers/sites.router.js';
 
 export function createApp(): Express {
@@ -30,6 +31,7 @@ export function createApp(): Express {
   app.use('/api/orders', routingRouter);
   app.use('/api/decisions', decisionsRouter);
   app.use('/api/reroutes', reroutesRouter);
+  app.use('/api/schedule', scheduleRouter);
 
   app.use(notFound);
   app.use(errorHandler);
