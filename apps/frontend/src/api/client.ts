@@ -10,6 +10,7 @@ import {
   QueuedCommandSchema,
   RerouteReviewSchema,
   RoutingDecisionSchema,
+  ScheduleSchema,
   SiteEventSchema,
   SiteQueueSchema,
   SiteSchema,
@@ -84,6 +85,10 @@ export const api = {
     }),
 
   listReroutes: () => request('/reroutes', RerouteReviewSchema.array()),
+
+  // The window [from, to) as ISO timestamps; encoded, as they contain colons.
+  getSchedule: (from: string, to: string) =>
+    request(`/schedule?${new URLSearchParams({ from, to }).toString()}`, ScheduleSchema),
 
   listSites: () => request('/sites', SiteSchema.array()),
 

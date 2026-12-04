@@ -389,6 +389,14 @@ The panel reads two more endpoints, polled every 2 seconds while it is open:
 - **Planned times only.** Jobs store when they were planned to run, not when they really started, finished or were freed, so a released job's bar shows its planned slot, not the moment its machine failed. The real times are in the machine events; using them is left out of v1.
 - **At scale**, the range filter uses only the `machineId` index. That is fine for ten machines; at 100 sites it would need a GiST index on `(machine_id, time range)` like `job_no_overlap`'s. That one can't be reused: it covers only active jobs, and the timeline also reads finished and released ones.
 
+**The screen** (`/schedule`, `pages/SchedulePage.tsx`) draws the timeline with plain CSS, no chart library: one row per machine, grouped by site, and each bar positioned by percentages of the window (`lib/schedule.ts` does the arithmetic, the components only draw).
+
+- **The window lives in the URL**: `?range=12h|1d|3d` (default `1d`) and an optional `start`. Without `start` it follows the clock: it begins a twelfth of the range before now (2 h of a day), so what just finished stays visible, rounded down to a whole simulated hour. Rounding keeps the query the same for a simulated hour, about a real minute at 60×, instead of changing on every tick. Earlier and Later move the window by half its range and fix it there; Now goes back to following.
+- **Polled every 2 seconds**, like every screen. While a new window loads, the previous one stays on screen, dimmed (`placeholderData`), and its bars are placed by the window it was read for, so nothing jumps.
+- **Bars**: running (solid blue), planned and approved (light blue), awaiting approval (dashed), complete (green), released (red stripes, struck through). A running job's bar reaches to at least now, so an overrun shows. A bar cut by the window's edge loses its rounded corner on that side. Each bar links to its order, or, for a reroute awaiting approval, to its card on the reroute screen.
+- **Lanes**: active jobs never overlap, so they share a machine's top lane. History can overlap what was booked after it (a released slot is free to book again), and a running job can overrun into the next one; such bars move down a lane and the row grows, so no bar hides another.
+- Times are shown in the browser's time zone, like everywhere else; the hour ticks fall on whole local hours.
+
 ## Time
 
 The demo runs on a simulated clock that is faster than real time, set by `CLOCK_SCALE` (default 60, so a 30-minute job takes 30 real seconds). It starts at the real time when the process starts.

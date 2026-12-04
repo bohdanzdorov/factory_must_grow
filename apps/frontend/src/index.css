@@ -3,3 +3,14 @@
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+/* A released job on the schedule timeline: red stripes, for work its machine's failure
+   took away. */
+.bar-released {
+  background-color: var(--color-red-50);
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-red-200) 0 4px,
+    transparent 4px 9px
+  );
+}

@@ -1,7 +1,14 @@
 // Data for the screens, kept fresh by polling (the plan's choice over WebSockets).
 // Actions refresh the affected data straight away instead of waiting for the next poll.
 import type { CreateOrderInput, OrderStatus, SiteStatus } from '@factorymustgrow/shared';
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  skipToken,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { api } from './client';
 
 const POLL_MS = 2000;
@@ -17,6 +24,7 @@ const keys = {
   siteQueue: (siteId: string) => ['site-queue', siteId] as const,
   siteEvents: (siteId: string) => ['site-events', siteId] as const,
   reroutes: ['reroutes'] as const,
+  schedule: (from: string, to: string) => ['schedule', { from, to }] as const,
   // Every action on an order's proposal (approve, approve another machine, reject) shares
   // this key, so a screen can tell when any of them is running.
   proposalAction: (orderId: string) => ['proposal-action', orderId] as const,
@@ -77,6 +85,18 @@ export function useReroutes() {
   return useQuery({ queryKey: keys.reroutes, queryFn: api.listReroutes, refetchInterval: POLL_MS });
 }
 
+// Every machine's jobs in the window [from, to), as ISO timestamps; nothing is fetched until
+// the window is known. While another window loads, the previous one stays on screen instead
+// of an empty timeline.
+export function useSchedule(view: { from: string; to: string } | null) {
+  return useQuery({
+    queryKey: keys.schedule(view?.from ?? '', view?.to ?? ''),
+    queryFn: view ? () => api.getSchedule(view.from, view.to) : skipToken,
+    refetchInterval: POLL_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
 // After any action on an order, everything showing it reloads: its proposal may have left the
 // reroute list, and its booking may have moved to another machine's queue.
 function useRefreshOrder(orderId: string) {
@@ -89,6 +109,7 @@ function useRefreshOrder(orderId: string) {
       queryClient.invalidateQueries({ queryKey: keys.decisions(orderId) }),
       queryClient.invalidateQueries({ queryKey: keys.reroutes }),
       queryClient.invalidateQueries({ queryKey: ['site-queue'] }),
+      queryClient.invalidateQueries({ queryKey: ['schedule'] }),
     ]);
 }
 
@@ -173,6 +194,7 @@ function useRefreshSite(siteId: string) {
       queryClient.invalidateQueries({ queryKey: keys.siteEvents(siteId) }),
       queryClient.invalidateQueries({ queryKey: ['orders'] }),
       queryClient.invalidateQueries({ queryKey: keys.reroutes }),
+      queryClient.invalidateQueries({ queryKey: ['schedule'] }),
     ]);
 }
 

@@ -26,6 +26,9 @@ export function Layout() {
               <NavLink to="/orders" className={navLinkClassName}>
                 Orders
               </NavLink>
+              <NavLink to="/schedule" className={navLinkClassName}>
+                Schedule
+              </NavLink>
               <NavLink to="/reroutes" className={navLinkClassName}>
                 <span className="inline-flex items-center gap-1.5">
                   Reroutes

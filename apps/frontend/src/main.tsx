@@ -11,6 +11,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { OrderDetailPage } from './pages/OrderDetailPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ReroutesPage } from './pages/ReroutesPage';
+import { SchedulePage } from './pages/SchedulePage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -38,6 +39,7 @@ createRoot(root).render(
             <Route path="orders/new" element={<NewOrderPage />} />
             <Route path="orders/:orderId" element={<OrderDetailPage />} />
             <Route path="reroutes" element={<ReroutesPage />} />
+            <Route path="schedule" element={<SchedulePage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
