@@ -26,7 +26,7 @@ docker compose up --build -d --wait
 
 With Node.js installed, `npm run stack:up` does the same.
 
-Open `http://localhost:8080`. Every start of the API begins from the seed, because the simulated clock starts over with it, so `docker compose restart api` resets the demo (it restarts the simulators too). `curl -X POST http://localhost:8080/api/demo/reset` resets it without a restart. To take a machine offline, stop its simulator, and start it again to bring it back:
+Open `http://localhost:8080`. Every start of the API begins from the seed, because the simulated clock starts over with it, so `docker compose restart api` resets the demo (it restarts the simulators too). With Node.js installed, `npm run demo:reset -- --api http://localhost:8080` resets it without a restart (or `curl -X POST http://localhost:8080/api/demo/reset`). To take a machine offline, stop its simulator, and start it again to bring it back:
 
 ```bash
 docker compose stop sim-lon-mill5-1
@@ -55,10 +55,10 @@ Requires Node.js 22.13+ and Docker Desktop.
    npm run db:seed
    ```
 
-   Seeding replaces all data. Run `npm run db:seed` only while the API is stopped. While it runs, reset to the seed through the API instead, which also starts its simulated clock over:
+   Seeding replaces all data. Run `npm run db:seed` only while the API is stopped. While it runs, reset to the seed through the API instead, which also starts its simulated clock over and resets every machine:
 
    ```bash
-   curl -X POST http://localhost:4000/api/demo/reset
+   npm run demo:reset
    ```
 
 4. Start the API on `http://localhost:4000`:
@@ -77,13 +77,19 @@ Requires Node.js 22.13+ and Docker Desktop.
 
    The UI forwards `/api` requests to the API, so both must be running. All times shown are simulated (60× real time by default), so a proposal must be approved within about 2 real minutes.
 
-7. To simulate a machine, start one simulator per machine, each in its own terminal, with a site and machine id from the [seed data](docs/seed-data.md):
+7. In a third terminal, start a simulator for every machine:
+
+   ```bash
+   npm run sim:all
+   ```
+
+   It asks the API for its machines (waiting until the API is up) and starts one simulator process per machine; Ctrl+C stops them all. To run a single machine instead, for example to stop it on its own and watch it go OFFLINE, start it with a site and machine id from the [seed data](docs/seed-data.md):
 
    ```bash
    npm run sim -- --site HAM --machine HAM-MILL5-1
    ```
 
-   It sends a heartbeat every second, carries out the commands it gets back, and reports job and failure events. It reads simulated time from the API, so it can be started before or after it. It reads `SIM_API_URL` and `INGEST_TOKEN` from `apps/simulator/.env`; `--api <url>` overrides the URL. Successful heartbeats are not logged by the API, so its log stays readable with many machines running.
+   A simulator sends a heartbeat every second, carries out the commands it gets back, and reports job and failure events. It reads simulated time from the API, so it can be started before or after it. It reads `SIM_API_URL` and `INGEST_TOKEN` from `apps/simulator/.env`; `--api <url>` overrides the URL, for both commands. Successful heartbeats are not logged by the API, so its log stays readable with many machines running.
 
    Machines start OFFLINE after seeding and come online with their first heartbeat, so routing only uses machines whose simulator is running.
 

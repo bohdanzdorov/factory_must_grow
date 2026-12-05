@@ -136,11 +136,13 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 
 ## Demo reset
 
-| Scenario                                      | Expected result                                          | Covered by       |
-| --------------------------------------------- | -------------------------------------------------------- | ---------------- |
-| Reset while the clock is far ahead            | Seed's data only; the clock starts over at the real time | `demo.test.ts`   |
-| Reset                                         | One `RESET` command per machine                          | `demo.test.ts`   |
-| Machine still running a job the reset deleted | Gets the `RESET`, confirms, and is `IDLE` again          | `demo.test.ts`   |
-| Two resets at the same moment                 | One runs, the other gets 409                             | `demo.test.ts`   |
-| Reset turned off (`DEMO_RESET_ENABLED=false`) | 404, and nothing changes                                 | `demo.test.ts`   |
-| Heartbeat                                     | The answer carries the clock                             | `ingest.test.ts` |
+| Scenario                                      | Expected result                                            | Covered by                      |
+| --------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |
+| Reset while the clock is far ahead            | Seed's data only; the clock starts over at the real time   | `demo.test.ts`                  |
+| Reset                                         | One `RESET` command per machine                            | `demo.test.ts`                  |
+| Machine still running a job the reset deleted | Gets the `RESET`, confirms, and is `IDLE` again            | `demo.test.ts`                  |
+| Two resets at the same moment                 | One runs, the other gets 409                               | `demo.test.ts`                  |
+| Reset turned off (`DEMO_RESET_ENABLED=false`) | 404, and nothing changes                                   | `demo.test.ts`                  |
+| Heartbeat                                     | The answer carries the clock                               | `ingest.test.ts`                |
+| Clock starts over while a simulator runs      | It follows from the next heartbeat; jobs keep their length | `simulator/simulator.test.ts`   |
+| `sim:all` starts a simulator                  | With the machine's site and id, at the same API            | `simulator/config/args.test.ts` |

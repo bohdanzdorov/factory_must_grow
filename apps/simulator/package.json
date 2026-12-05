@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "sim": "tsx --conditions=development src/index.ts",
+    "sim:all": "tsx --conditions=development src/launcher.ts",
     "build": "npm run build -w @factorymustgrow/shared && tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json",

@@ -34,6 +34,13 @@ process.once('SIGINT', () => {
 process.once('SIGTERM', () => {
   stop.abort();
 });
+// Started by `npm run sim:all` (src/launcher.ts): stop when the launcher is gone. Never fires
+// for a simulator started on its own, which has no IPC channel. Unreferenced, so the channel
+// alone doesn't keep the process running once the simulator has stopped.
+process.once('disconnect', () => {
+  stop.abort();
+});
+process.channel?.unref();
 
 await main();
 

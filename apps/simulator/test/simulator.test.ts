@@ -7,14 +7,17 @@ import { describe, expect, it } from 'vitest';
 import type { BackendApi } from '../src/transport/api-client.js';
 import { BackendClock } from '../src/domain/clock.js';
 import { Outbox } from '../src/transport/outbox.js';
-import { CLOCK_REFRESH_MS, Simulator, TICK_MS } from '../src/simulator.js';
+import { Simulator, TICK_MS } from '../src/simulator.js';
 import { cancelJob, fail, fakeRealTime, reset, silentLogger, startJob, T0 } from './helpers.js';
 
 const SCALE = 60;
 
-// The backend's simulated time: starts at T0 when the test's real time does, then runs at 60x.
-function backendNow(realNow: number): string {
-  return new Date(T0 + (realNow - T0) * SCALE).toISOString();
+const HOUR = 60 * 60 * 1000;
+
+// The backend's simulated time: starts at T0 when the test's real time does, then runs at 60x,
+// moved by `offsetMs` when the test makes it start over.
+function backendNow(realNow: number, offsetMs = 0): string {
+  return new Date(T0 + (realNow - T0) * SCALE + offsetMs).toISOString();
 }
 
 // A backend that hands out commands until the test confirms them, like the real one will.
@@ -23,20 +26,18 @@ function fakeBackend(realNow: () => number) {
   const events: MachineEventRequest[] = [];
   let pending: MachineCommand[] = [];
   let down = false;
-  let clockReads = 0;
+  let clockOffsetMs = 0;
 
   const api: BackendApi = {
-    getClock: () => {
-      clockReads++;
-      return Promise.resolve({ now: backendNow(realNow()), scale: SCALE });
-    },
+    getClock: () => Promise.resolve({ now: backendNow(realNow(), clockOffsetMs), scale: SCALE }),
+    listMachines: () => Promise.reject(new Error('not used')),
     getMachine: () => Promise.reject(new Error('not used')),
     heartbeat: (_id, body) => {
       if (down) return Promise.reject(new Error('ECONNREFUSED'));
       heartbeats.push(body);
       return Promise.resolve({
         commands: pending,
-        clock: { now: backendNow(realNow()), scale: SCALE },
+        clock: { now: backendNow(realNow(), clockOffsetMs), scale: SCALE },
       });
     },
     sendEvent: (_id, body) => {
@@ -50,7 +51,10 @@ function fakeBackend(realNow: () => number) {
     api,
     heartbeats,
     events,
-    clockReads: () => clockReads,
+    // Moves the backend's clock, as a restart or a demo reset does.
+    moveClock: (ms: number) => {
+      clockOffsetMs += ms;
+    },
     eventTypes: () => events.map((e) => e.type),
     setDown: (value: boolean) => {
       down = value;
@@ -79,7 +83,6 @@ function setup() {
     clock,
     outbox,
     logger: silentLogger,
-    realNow: time.now,
   });
   return { time, backend, simulator };
 }
@@ -195,14 +198,23 @@ describe('Simulator', () => {
     expect(backend.events[1]?.seq).toBe((backend.events[0]?.seq ?? 0) + 1);
   });
 
-  it('reads the clock again only every 30 seconds', async () => {
+  it("follows the backend's clock from every heartbeat answer", async () => {
     const { time, backend, simulator } = setup();
-
     await simulator.tick();
-    expect(backend.clockReads()).toBe(0);
 
-    time.advance(CLOCK_REFRESH_MS);
+    // The backend's clock starts over 10 hours earlier, and a job arrives with the next
+    // heartbeat. Timed against the old clock, it would run 10 simulated hours too long.
+    backend.moveClock(-10 * HOUR);
+    backend.queue(startJob('c1', 'job-1', 30));
+    time.advance(TICK_MS);
     await simulator.tick();
-    expect(backend.clockReads()).toBe(1);
+    backend.confirm('c1');
+
+    // 30 simulated minutes at 60x: 30 real seconds after the start.
+    time.advance(30_000);
+    await simulator.tick();
+
+    expect(simulator.state.status).toBe('IDLE');
+    expect(backend.eventTypes()).toEqual(['JOB_STARTED', 'JOB_COMPLETED']);
   });
 });

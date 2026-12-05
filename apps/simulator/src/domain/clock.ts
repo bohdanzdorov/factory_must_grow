@@ -1,6 +1,7 @@
 // The backend's simulated clock, as seen from here. The simulator never runs a scaled clock of
 // its own, because two clocks started at different real times drift apart. It reads
-// GET /api/clock and estimates between readings from the scale, like the UI does.
+// GET /api/clock at start, then the clock in every heartbeat's answer, and estimates between
+// readings from the scale, like the UI does.
 import type { ClockState } from '@factorymustgrow/shared';
 
 export class BackendClock {

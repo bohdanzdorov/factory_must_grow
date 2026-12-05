@@ -14,6 +14,7 @@
     "dev": "npm run dev -w @factorymustgrow/backend",
     "dev:frontend": "npm run dev -w @factorymustgrow/frontend",
     "sim": "npm run sim -w @factorymustgrow/simulator --",
+    "sim:all": "npm run sim:all -w @factorymustgrow/simulator --",
     "test": "npm run test -w @factorymustgrow/backend && npm run test -w @factorymustgrow/simulator",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -26,7 +27,8 @@
     "stack:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w @factorymustgrow/backend --",
     "db:deploy": "npm run db:deploy -w @factorymustgrow/backend",
-    "db:seed": "npm run db:seed -w @factorymustgrow/backend"
+    "db:seed": "npm run db:seed -w @factorymustgrow/backend",
+    "demo:reset": "npm run demo:reset -w @factorymustgrow/backend --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

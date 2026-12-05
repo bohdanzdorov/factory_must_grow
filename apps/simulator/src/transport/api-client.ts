@@ -25,9 +25,10 @@ export class ApiError extends Error {
   }
 }
 
-// What the simulator needs from the backend. Tests use a fake.
+// What the simulator (and its launcher) needs from the backend. Tests use a fake.
 export interface BackendApi {
   getClock: () => Promise<ClockState>;
+  listMachines: () => Promise<Machine[]>;
   getMachine: (machineId: string) => Promise<Machine>;
   heartbeat: (machineId: string, body: HeartbeatRequest) => Promise<HeartbeatResponse>;
   sendEvent: (machineId: string, body: MachineEventRequest) => Promise<void>;
@@ -70,6 +71,7 @@ export function createApiClient(baseUrl: string, ingestToken: string | undefined
 
   return {
     getClock: () => request('GET', '/api/clock', ClockStateSchema),
+    listMachines: () => request('GET', '/api/machines', z.array(MachineSchema)),
     getMachine: (machineId) => request('GET', `/api/machines/${id(machineId)}`, MachineSchema),
     heartbeat: (machineId, body) =>
       request('POST', `/api/machines/${id(machineId)}/heartbeat`, HeartbeatResponseSchema, body),

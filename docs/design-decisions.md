@@ -263,7 +263,7 @@ Every reply is 200, so the machine moves on to its next event.
 
 ## Simulator
 
-`apps/simulator` pretends to be one machine's controller; start one process per machine. The backend can't tell it from a real machine, because it only sees the messages (`packages/shared/src/ingest.ts`).
+`apps/simulator` pretends to be one machine's controller; start one process per machine. `npm run sim:all` (`src/launcher.ts`) does that for every machine `GET /api/machines` lists, waiting for the API first, so the launcher always matches the database. Each machine keeps its own process, as a real controller would, so one crashing doesn't stop the rest; Ctrl+C reaches them all from the terminal, and each gets 5 seconds to send its queued events before the launcher kills it. Each also gets an IPC channel to the launcher that carries no messages: it closes when the launcher dies however it dies, and the simulator then stops too, so a killed launcher never leaves ten machines heartbeating with nobody to stop them. (On Windows, Node already ends a parent's children with it, abruptly.) The backend can't tell it from a real machine, because it only sees the messages (`packages/shared/src/ingest.ts`).
 
 | Input                        | From       | To      | Event sent                                       |
 | ---------------------------- | ---------- | ------- | ------------------------------------------------ |
@@ -277,7 +277,7 @@ Every reply is 200, so the machine moves on to its next event.
 
 - The state machine is a pure function (`src/domain/machine.ts`); the I/O lives around it.
 - Every real second: check whether the running job has finished, send queued events, send a heartbeat (`state` and `jobId`), carry out the returned commands, send their events. Events go before the heartbeat, so the backend usually hears `JOB_COMPLETED` before a heartbeat saying `IDLE`. Only usually: when an event can't be delivered, the outbox waits to retry it and the heartbeat is sent anyway, so the backend can hear "`IDLE`" while the `JOB_COMPLETED` is still on its way.
-- **Jobs run on simulated time.** A job lasts `plannedEnd − plannedStart` of simulated time from when its command arrives, and finishes once the backend's simulated time passes that point. The simulator reads that time from `GET /api/clock` at startup and every 30 real seconds, and estimates it in between from the scale, like the UI.
+- **Jobs run on simulated time.** A job lasts `plannedEnd − plannedStart` of simulated time from when its command arrives, and finishes once the backend's simulated time passes that point. The simulator reads that time from `GET /api/clock` at startup, then from every heartbeat's answer, and estimates it in between from the scale, like the UI. Reading it every second means a clock that starts over (a restart, a demo reset) is followed at once; read less often, a job started just after would be timed against the old clock and run hours too long.
 - **Retries and seq use real time.** Simulated time is for the factory (jobs, deadlines, heartbeat timeouts); real time is for the computers (retry delays, request timeouts, how often loops run). A backend that is down doesn't recover 60× faster, so a backoff in simulated time would hammer it. `seq` starts at the real time because it must never go backwards, and the simulated clock does go back when the backend restarts.
 - **At-least-once delivery:** events wait in an in-memory outbox and are sent one at a time, in order. Each stays at the front until the backend answers 2xx, retrying with backoff (0.5 s, doubling to 5 s, in real time), so a lost response means a real duplicate. Only a 400 drops an event, because sending it again cannot help.
 - A heartbeat that fails is not retried; the next one follows a second later. The machine keeps running while the backend is down.
@@ -381,7 +381,7 @@ The panel reads two more endpoints, polled every 2 seconds while it is open:
 
 ## Demo reset
 
-`POST /api/demo/reset` puts the demo back where it starts, in the API's own process: the seed's data, a clock started over at the real time, and every machine told to reset. It answers with the new clock. `npm run db:seed` is for when the API is stopped (see "Time").
+`POST /api/demo/reset` puts the demo back where it starts, in the API's own process: the seed's data, a clock started over at the real time, and every machine told to reset. It answers with the new clock. `npm run demo:reset` calls it (`apps/backend/scripts/demo-reset.ts`; `--api http://localhost:8080` for the Docker demo). `npm run db:seed` is for when the API is stopped (see "Time").
 
 1. **The background loops pause** (`background/tasks.ts`), so none of them reads or changes data halfway through: the dispatcher can't send a job that is about to be deleted, say. They start again afterwards, and the heartbeat monitor waits one full timeout before its first check, as after a restart.
 2. **A new clock starts at the real time.** Its time is used for the seed, but it only becomes the app's clock once the seed is saved, so a failed reset leaves both the data and the clock as they were.

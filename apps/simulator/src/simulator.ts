@@ -8,8 +8,6 @@ import { initialState, step, type MachineInput, type MachineState } from './doma
 import type { Outbox } from './transport/outbox.js';
 
 export const TICK_MS = 1_000;
-// How often the clock is read again; between readings it is estimated from the scale.
-export const CLOCK_REFRESH_MS = 30_000;
 
 export interface SimulatorOptions {
   machineId: string;
@@ -17,15 +15,12 @@ export interface SimulatorOptions {
   clock: BackendClock;
   outbox: Outbox;
   logger: Logger;
-  // Real time, used only to decide when to read the clock again.
-  realNow?: () => number;
 }
 
 export class Simulator {
   private machineState: MachineState = initialState;
   // Commands already carried out. The backend resends a command until its event arrives.
   private readonly seenCommandIds = new Set<string>();
-  private clockReadAt: number;
   private backendReachable = true;
 
   private readonly machineId: string;
@@ -33,7 +28,6 @@ export class Simulator {
   private readonly clock: BackendClock;
   private readonly outbox: Outbox;
   private readonly logger: Logger;
-  private readonly realNow: () => number;
 
   constructor(options: SimulatorOptions) {
     this.machineId = options.machineId;
@@ -41,8 +35,6 @@ export class Simulator {
     this.clock = options.clock;
     this.outbox = options.outbox;
     this.logger = options.logger;
-    this.realNow = options.realNow ?? Date.now;
-    this.clockReadAt = this.realNow();
   }
 
   get state(): MachineState {
@@ -51,7 +43,6 @@ export class Simulator {
 
   async tick(): Promise<void> {
     this.apply({ kind: 'tick', now: this.simulatedNow() });
-    await this.refreshClock();
     // Events first, so the backend hears about a finished job before the heartbeat that
     // reports the machine IDLE.
     await this.outbox.flush();
@@ -62,13 +53,18 @@ export class Simulator {
     await this.outbox.flush();
   }
 
+  // Sends the heartbeat and returns the commands in its answer. The answer also carries the
+  // backend's clock, read here every second, so a clock that starts over (the backend
+  // restarted, or the demo was reset) is followed at once. Otherwise a job started just after
+  // would be timed against the old clock, and could run for hours too long.
   private async heartbeat(): Promise<MachineCommand[]> {
     const state = this.machineState;
     try {
-      const { commands } = await this.api.heartbeat(this.machineId, {
+      const { commands, clock } = await this.api.heartbeat(this.machineId, {
         state: state.status,
         jobId: state.status === 'RUNNING' ? state.jobId : null,
       });
+      this.clock.update(clock);
       if (!this.backendReachable) this.logger.info('Heartbeat delivered again');
       this.backendReachable = true;
       return commands;
@@ -116,17 +112,6 @@ export class Simulator {
   // The backend's simulated time, in ms since the epoch.
   private simulatedNow(): number {
     return this.clock.now().getTime();
-  }
-
-  private async refreshClock(): Promise<void> {
-    if (this.realNow() - this.clockReadAt < CLOCK_REFRESH_MS) return;
-    this.clockReadAt = this.realNow();
-    try {
-      this.clock.update(await this.api.getClock());
-    } catch (err) {
-      // Keep estimating from the last reading.
-      this.logger.debug({ err: describe(err) }, 'Clock refresh failed');
-    }
   }
 }
 
