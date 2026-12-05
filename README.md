@@ -26,7 +26,7 @@ docker compose up --build -d --wait
 
 With Node.js installed, `npm run stack:up` does the same.
 
-Open `http://localhost:8080`. Every start of the API begins from the seed, because the simulated clock starts over with it, so `docker compose restart api` resets the demo (it restarts the simulators too). To take a machine offline, stop its simulator, and start it again to bring it back:
+Open `http://localhost:8080`. Every start of the API begins from the seed, because the simulated clock starts over with it, so `docker compose restart api` resets the demo (it restarts the simulators too). `curl -X POST http://localhost:8080/api/demo/reset` resets it without a restart. To take a machine offline, stop its simulator, and start it again to bring it back:
 
 ```bash
 docker compose stop sim-lon-mill5-1
@@ -55,7 +55,11 @@ Requires Node.js 22.13+ and Docker Desktop.
    npm run db:seed
    ```
 
-   Seeding replaces all data, so run `npm run db:seed` again at any time to reset to the seed.
+   Seeding replaces all data. Run `npm run db:seed` only while the API is stopped. While it runs, reset to the seed through the API instead, which also starts its simulated clock over:
+
+   ```bash
+   curl -X POST http://localhost:4000/api/demo/reset
+   ```
 
 4. Start the API on `http://localhost:4000`:
 

@@ -1,20 +1,8 @@
 import { createApp } from './app.js';
-import { DISPATCH_INTERVAL_MS, runDispatcher } from './background/dispatcher.js';
-import { startLoop } from './background/loop.js';
+import { startBackgroundTasks, stopBackgroundTasks } from './background/tasks.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { prisma } from './config/prisma.js';
-import {
-  requestBlockedOrderRetry,
-  retryBlockedOrdersIfRequested,
-} from './operations/blocked-orders.js';
-import {
-  HEARTBEAT_CHECK_INTERVAL_MS,
-  markSilentMachinesOffline,
-} from './background/heartbeat-monitor.js';
-
-// How often the blocked-order retry checks whether a retry was asked for, in real ms.
-const BLOCKED_ORDER_RETRY_INTERVAL_MS = 1_000;
 
 const server = createApp().listen(env.PORT, (err) => {
   if (err) {
@@ -25,42 +13,13 @@ const server = createApp().listen(env.PORT, (err) => {
   logger.info({ port: env.PORT }, 'Server started');
 });
 
-// Marks machines OFFLINE when their heartbeats stop. The first check waits one full timeout,
-// so running simulators have time to get a heartbeat through after a restart: a heartbeat
-// from before the restart counts as silent, whether it looks old or (because the restart moved
-// the clock back) in the future.
-const heartbeatMonitor = startLoop(
-  'heartbeat-monitor',
-  async () => {
-    await markSilentMachinesOffline();
-  },
-  {
-    intervalMs: HEARTBEAT_CHECK_INTERVAL_MS,
-    firstRunAfterMs: env.HEARTBEAT_TIMEOUT_SECONDS * 1000,
-  },
-);
-
-// Reroutes BLOCKED orders shortly after a machine fails or comes back
-// (operations/blocked-orders.ts). Asked for once at startup too: a request made just before a
-// restart is kept only in memory, and orders left waiting must not stay waiting.
-requestBlockedOrderRetry();
-const blockedOrderRetry = startLoop(
-  'blocked-order-retry',
-  async () => {
-    await retryBlockedOrdersIfRequested();
-  },
-  { intervalMs: BLOCKED_ORDER_RETRY_INTERVAL_MS },
-);
-
-// Expires proposals nobody approved in time, and queues START_JOB when an approved job's
-// planned start arrives (background/dispatcher.ts).
-const dispatcher = startLoop('dispatcher', runDispatcher, { intervalMs: DISPATCH_INTERVAL_MS });
+startBackgroundTasks();
 
 function shutdown(signal: NodeJS.Signals): void {
   logger.info({ signal }, 'Shutting down');
 
   server.close(() => {
-    Promise.all([heartbeatMonitor.stop(), blockedOrderRetry.stop(), dispatcher.stop()])
+    stopBackgroundTasks()
       .then(() => prisma.$disconnect())
       .then(
         () => process.exit(0),

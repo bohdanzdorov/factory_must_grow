@@ -54,7 +54,8 @@ describe('createApiClient', () => {
   });
 
   it('sends the ingest token', async () => {
-    const fetchSpy = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ commands: [] }))));
+    const body = { commands: [], clock: { now: '2026-11-19T08:00:00.000Z', scale: 60 } };
+    const fetchSpy = vi.fn(() => Promise.resolve(new Response(JSON.stringify(body))));
     vi.stubGlobal('fetch', fetchSpy);
 
     await api.heartbeat('X', { state: 'IDLE', jobId: null });

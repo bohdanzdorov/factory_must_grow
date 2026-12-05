@@ -1,14 +1,16 @@
-// Replaces all data with the seed in prisma/seed-data.ts. Run with `npm run db:seed`.
+// Replaces all data with the seed in src/seed/seed-data.ts. Run with `npm run db:seed`, while
+// the API is stopped: a running API's clock is ahead of this process's, so use
+// `POST /api/demo/reset` then (see "Demo reset" in docs/design-decisions.md).
 //
 // The API container runs it with --allow-production on every start, because its simulated
 // clock starts over with the API and the old data would no longer match it (see "Containers"
 // in docs/design-decisions.md).
 import { parseArgs } from 'node:util';
 import { getClock } from '../src/config/clock.js';
+import { transaction } from '../src/config/database.js';
 import { env } from '../src/config/env.js';
 import { prisma } from '../src/config/prisma.js';
-import { machines, orders, sites } from './seed-data.js';
-import { seedDatabase } from './seed-database.js';
+import { machines, orders, sites } from '../src/seed/seed-data.js';
 
 const { values } = parseArgs({
   options: { 'allow-production': { type: 'boolean' } },
@@ -24,7 +26,8 @@ if (env.NODE_ENV === 'production' && values['allow-production'] !== true) {
 
 try {
   // Simulated time; it equals real time here, because the clock starts with this process.
-  await seedDatabase(prisma, getClock().now().getTime());
+  const now = getClock().now();
+  await transaction((tx) => tx.seed.replaceAll(now));
 
   console.log(
     `Seeded ${String(sites.length)} sites, ${String(machines.length)} machines and ${String(orders.length)} orders.`,

@@ -1,8 +1,8 @@
 # Seed data
 
-The data loaded by `npm run db:seed`, for local development and demos. The source is [`apps/backend/prisma/seed-data.ts`](../apps/backend/prisma/seed-data.ts); keep this page in sync with it.
+The data loaded by `npm run db:seed`, for local development and demos. The source is [`apps/backend/src/seed/seed-data.ts`](../apps/backend/src/seed/seed-data.ts); keep this page in sync with it.
 
-Seeding **replaces all data**, including orders created through the API. It runs in one transaction and refuses to run when `NODE_ENV=production`.
+Seeding **replaces all data**, including orders created through the API, and queues a `RESET` command for every machine, so simulators still running deleted jobs stop them and come back `IDLE`. It runs in one transaction. `npm run db:seed` refuses to run when `NODE_ENV=production`, unless given `--allow-production` (the API container's start does). While the API runs, reset through `POST /api/demo/reset` instead (see "Demo reset" in [the design notes](design-decisions.md)).
 
 ## Sites
 

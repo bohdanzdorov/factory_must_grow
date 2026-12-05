@@ -97,12 +97,16 @@ describe('POST /api/machines/:id/heartbeat', () => {
     expect(stored.status).toBe('ERROR');
   });
 
-  it('returns no commands when there are none', async () => {
+  it('returns no commands when there are none, and the clock', async () => {
+    useManualClock(new Date('2026-11-19T08:00:00.000Z'), 60);
     const machine = await createMachine();
 
     const res = await heartbeat(machine.id);
 
-    expect(HeartbeatResponseSchema.parse(res.body)).toEqual({ commands: [] });
+    expect(HeartbeatResponseSchema.parse(res.body)).toEqual({
+      commands: [],
+      clock: { now: '2026-11-19T08:00:00.000Z', scale: 60 },
+    });
   });
 
   it('returns open commands oldest first and marks pending ones DELIVERED', async () => {
@@ -123,6 +127,7 @@ describe('POST /api/machines/:id/heartbeat', () => {
     const res = await heartbeat(machine.id);
 
     expect(HeartbeatResponseSchema.parse(res.body)).toEqual({
+      clock: { now: clock.now().toISOString(), scale: 1 },
       commands: [
         {
           id: start.id,

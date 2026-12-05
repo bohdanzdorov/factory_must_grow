@@ -1,6 +1,6 @@
 // Seed data for local development and demos. Described in docs/seed-data.md;
 // keep that file in sync when changing this one.
-import type { Capability } from '../src/generated/prisma/enums.js';
+import type { Capability } from '../generated/prisma/enums.js';
 
 // Latitude and longitude place each site on the network map.
 export const sites = [

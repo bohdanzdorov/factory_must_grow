@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ClockStateSchema } from './clock.js';
 import { MachineEventTypeSchema } from './enums.js';
 
 // The protocol between a machine (or its simulator) and the backend. See "Commands" and
@@ -57,9 +58,12 @@ export const MachineCommandSchema = z.discriminatedUnion('type', [
 ]);
 export type MachineCommand = z.infer<typeof MachineCommandSchema>;
 
-// Commands not yet acknowledged, resent on every heartbeat until their event arrives.
 export const HeartbeatResponseSchema = z.object({
+  // Commands not yet acknowledged, resent on every heartbeat until their event arrives.
   commands: z.array(MachineCommandSchema),
+  // The backend's clock, as GET /api/clock gives it. Sent with every heartbeat so a machine
+  // follows within a second when the clock starts over (a restart or a demo reset).
+  clock: ClockStateSchema,
 });
 export type HeartbeatResponse = z.infer<typeof HeartbeatResponseSchema>;
 

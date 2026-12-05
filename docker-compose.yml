@@ -19,8 +19,9 @@ x-simulator: &simulator
   depends_on:
     api:
       condition: service_healthy
-      # `docker compose restart api` reseeds, deleting the jobs the machines are running.
-      # Restarting the simulators with it starts every machine IDLE and empty-handed too.
+      # `docker compose restart api` reseeds, deleting the jobs the machines are running. The
+      # seed's RESET commands stop those jobs; restarting the simulators too also starts each
+      # one with an empty outbox.
       restart: true
   init: true
   restart: unless-stopped
@@ -57,6 +58,8 @@ services:
       DATABASE_URL: postgresql://factory:factory_dev@postgres:5432/factorymustgrow
       NODE_ENV: production
       PORT: 4000
+      # POST /api/demo/reset, off by default in production. See "Demo reset" in the design notes.
+      DEMO_RESET_ENABLED: 'true'
     depends_on:
       postgres:
         condition: service_healthy
@@ -95,7 +98,7 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # One simulator per machine in the seed (apps/backend/prisma/seed-data.ts). Stopping one,
+  # One simulator per machine in the seed (apps/backend/src/seed/seed-data.ts). Stopping one,
   # such as `docker compose stop sim-lon-mill5-1`, takes that machine OFFLINE.
   sim-ham-mill3-1:
     <<: *simulator

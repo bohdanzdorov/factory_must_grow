@@ -18,6 +18,9 @@ const envSchema = z.object({
   // Shared secret that machines (and simulators) send as "Authorization: Bearer <token>" on the
   // heartbeat and event endpoints. The same value goes in each simulator's environment.
   INGEST_TOKEN: z.string().min(16, 'INGEST_TOKEN must be at least 16 characters'),
+  // Whether POST /api/demo/reset may replace all data with the seed. Off by default in
+  // production, on otherwise; the Docker demo turns it on.
+  DEMO_RESET_ENABLED: z.stringbool().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -28,4 +31,7 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+export const env = {
+  ...parsed.data,
+  DEMO_RESET_ENABLED: parsed.data.DEMO_RESET_ENABLED ?? parsed.data.NODE_ENV !== 'production',
+};

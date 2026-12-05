@@ -4,6 +4,7 @@ import { notFound } from './middlewares/not-found.middleware.js';
 import { requestLogger } from './middlewares/request-logger.middleware.js';
 import { clockRouter } from './routers/clock.router.js';
 import { decisionsRouter } from './routers/decisions.router.js';
+import { demoRouter } from './routers/demo.router.js';
 import { destinationsRouter } from './routers/destinations.router.js';
 import { healthRouter } from './routers/health.router.js';
 import { ingestRouter } from './routers/ingest.router.js';
@@ -32,6 +33,7 @@ export function createApp(): Express {
   app.use('/api/decisions', decisionsRouter);
   app.use('/api/reroutes', reroutesRouter);
   app.use('/api/schedule', scheduleRouter);
+  app.use('/api/demo', demoRouter);
 
   app.use(notFound);
   app.use(errorHandler);

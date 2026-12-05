@@ -13,6 +13,7 @@ import { getClock } from '../config/clock.js';
 import { inBookingTransaction, transaction, type Models } from '../config/database.js';
 import { logger } from '../config/logger.js';
 import { HttpError } from '../errors/http-error.js';
+import { toClockState } from '../mappers/clock.mapper.js';
 import { toMachineCommand } from '../mappers/command.mapper.js';
 import { requestBlockedOrderRetry } from '../operations/blocked-orders.js';
 import {
@@ -34,7 +35,8 @@ const CONFIRMS: Record<MachineEventType, CommandType | null> = {
 };
 const JOB_COMMANDS: CommandType[] = ['START_JOB', 'CANCEL_JOB'];
 
-// Records the heartbeat and returns the machine's unconfirmed commands, oldest first.
+// Records the heartbeat and returns the machine's unconfirmed commands, oldest first, with the
+// clock.
 // Commands are sent on every heartbeat until their event arrives, so a lost response loses
 // nothing. A heartbeat changes things in two cases only:
 // - it ends OFFLINE (operations/machine-recovery.ts): OFFLINE means we stopped hearing from
@@ -76,7 +78,10 @@ export async function recordHeartbeat(
 
     await tx.commands.markDelivered(newlyDelivered);
 
-    return { response: { commands }, retryBlocked: back || lostJob };
+    return {
+      response: { commands, clock: toClockState(getClock()) },
+      retryBlocked: back || lostJob,
+    };
   });
 
   // A machine back online may make room for blocked orders, and a lost job's order waits for

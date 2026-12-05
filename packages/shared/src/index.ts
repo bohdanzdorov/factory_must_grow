@@ -3,6 +3,7 @@
 // No logic lives here. If only one side needs something, it belongs in that app instead.
 // One file per resource, matching the API's routes.
 export * from './clock.js';
+export * from './demo.js';
 export * from './destination.js';
 export * from './enums.js';
 export * from './errors.js';

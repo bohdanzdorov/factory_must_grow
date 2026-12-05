@@ -8,6 +8,7 @@ import { machineEventsModel } from '../models/machine-events.model.js';
 import { machinesModel } from '../models/machines.model.js';
 import { ordersModel } from '../models/orders.model.js';
 import { routingDecisionsModel } from '../models/routing-decisions.model.js';
+import { seedModel } from '../models/seed.model.js';
 import { shippingLeadTimesModel } from '../models/shipping-lead-times.model.js';
 import { sitesModel } from '../models/sites.model.js';
 import { logger } from './logger.js';
@@ -25,6 +26,7 @@ function createModels(client: DbClient) {
     shippingLeadTimes: shippingLeadTimesModel(client),
     machineEvents: machineEventsModel(client),
     commands: commandsModel(client),
+    seed: seedModel(client),
   };
 }
 

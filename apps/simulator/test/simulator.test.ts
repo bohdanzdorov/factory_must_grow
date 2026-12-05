@@ -34,7 +34,10 @@ function fakeBackend(realNow: () => number) {
     heartbeat: (_id, body) => {
       if (down) return Promise.reject(new Error('ECONNREFUSED'));
       heartbeats.push(body);
-      return Promise.resolve({ commands: pending });
+      return Promise.resolve({
+        commands: pending,
+        clock: { now: backendNow(realNow()), scale: SCALE },
+      });
     },
     sendEvent: (_id, body) => {
       if (down) return Promise.reject(new Error('ECONNREFUSED'));
