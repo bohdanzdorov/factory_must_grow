@@ -28,7 +28,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U factory -d factorymustgrow"
+          --health-cmd "pg_isready -h 127.0.0.1 -U factory -d factorymustgrow"
           --health-interval 2s
           --health-timeout 3s
           --health-retries 15
@@ -71,6 +71,9 @@ jobs:
       - name: Build frontend
         run: npm run build -w @factorymustgrow/frontend
 
+      - name: Build simulator
+        run: npm run build -w @factorymustgrow/simulator
+
       - name: Apply migrations
         run: npm run db:deploy
 
@@ -82,3 +85,29 @@ jobs:
 
       - name: Test
         run: npm test
+
+  # Builds the images and starts the whole stack as `npm run stack:up` does, then checks that
+  # the UI loads and the API answers through nginx with the seeded sites.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build and start the stack
+        run: docker compose up --build --detach --wait --wait-timeout 180
+
+      - name: UI loads
+        run: curl --fail --silent --show-error http://localhost:8080/ | grep -q '<div id="root">'
+
+      - name: API answers through nginx with the seeded sites
+        run: curl --fail --silent --show-error http://localhost:8080/api/sites | grep -q '"id":"HAM"'
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down --volumes

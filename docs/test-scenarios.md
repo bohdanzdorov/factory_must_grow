@@ -126,3 +126,9 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 | Job still running after its planned end | Included, even before the window                     | `schedule.test.ts` |
 | Machine with nothing in the window      | Still listed, with no jobs                           | `schedule.test.ts` |
 | Missing, reversed or over-14-day window | 400                                                  | `schedule.test.ts` |
+
+## Seed
+
+| Scenario                      | Expected result                               | Covered by     |
+| ----------------------------- | --------------------------------------------- | -------------- |
+| Seed a database that has data | All data replaced; deadlines counted from now | `seed.test.ts` |

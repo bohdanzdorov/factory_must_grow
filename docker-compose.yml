@@ -1,3 +1,30 @@
+# The whole stack: `docker compose up --build` starts PostgreSQL, the API, the operator UI on
+# http://localhost:8080 and one simulator per seeded machine. For local development,
+# `npm run db:up` starts only PostgreSQL. See "Containers" in docs/design-decisions.md.
+
+# Settings the API and the simulators share. INGEST_TOKEN can be overridden from the shell
+# or a .env file next to this one; the default is for local demos only.
+x-ingest-token: &ingest-token
+  INGEST_TOKEN: ${INGEST_TOKEN:-dev-ingest-token-change-me}
+
+# One simulator: the app image, pointed at the API, started once the API is healthy.
+x-simulator: &simulator
+  image: factorymustgrow-app:local
+  # Built by the api service; never pulled.
+  pull_policy: never
+  working_dir: /app/apps/simulator
+  environment:
+    <<: *ingest-token
+    SIM_API_URL: http://api:4000
+  depends_on:
+    api:
+      condition: service_healthy
+      # `docker compose restart api` reseeds, deleting the jobs the machines are running.
+      # Restarting the simulators with it starts every machine IDLE and empty-handed too.
+      restart: true
+  init: true
+  restart: unless-stopped
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -10,10 +37,96 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U factory -d factorymustgrow']
+      # Over TCP: while the image creates a new database, it runs a temporary server that
+      # answers only on the local socket, and the API can't connect to that one.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U factory -d factorymustgrow']
       interval: 2s
       timeout: 3s
       retries: 15
+
+  # Applies migrations, reseeds (every start begins from the seed, as the simulated clock starts
+  # over), then serves the API. Not published to the host: the UI reaches it through the web
+  # service, and port 4000 stays free for `npm run dev`.
+  api:
+    build:
+      context: .
+      target: app
+    image: factorymustgrow-app:local
+    environment:
+      <<: *ingest-token
+      DATABASE_URL: postgresql://factory:factory_dev@postgres:5432/factorymustgrow
+      NODE_ENV: production
+      PORT: 4000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+      # Migrating and seeding take a few seconds.
+      start_period: 60s
+      start_interval: 2s
+    init: true
+    restart: unless-stopped
+
+  # The operator UI, and the /api proxy in front of the API.
+  web:
+    build:
+      context: .
+      target: web
+    image: factorymustgrow-web:local
+    ports:
+      - '127.0.0.1:8080:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # One simulator per machine in the seed (apps/backend/prisma/seed-data.ts). Stopping one,
+  # such as `docker compose stop sim-lon-mill5-1`, takes that machine OFFLINE.
+  sim-ham-mill3-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'HAM', '--machine', 'HAM-MILL3-1']
+  sim-ham-mill5-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'HAM', '--machine', 'HAM-MILL5-1']
+  sim-ham-mill5-2:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'HAM', '--machine', 'HAM-MILL5-2']
+  sim-ham-lathe-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'HAM', '--machine', 'HAM-LATHE-1']
+  sim-lon-mill5-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'LON', '--machine', 'LON-MILL5-1']
+  sim-lon-turnmill-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'LON', '--machine', 'LON-TURNMILL-1']
+  sim-lon-lathe-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'LON', '--machine', 'LON-LATHE-1']
+  sim-kyi-mill3-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'KYI', '--machine', 'KYI-MILL3-1']
+  sim-kyi-mill5-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'KYI', '--machine', 'KYI-MILL5-1']
+  sim-kyi-cmm-1:
+    <<: *simulator
+    command: ['node', 'dist/index.js', '--site', 'KYI', '--machine', 'KYI-CMM-1']
 
 volumes:
   postgres_data:

@@ -16,7 +16,26 @@ Routes orders across a network of factories and stays correct when a machine fai
 | `packages/shared` | Zod schemas and types shared by the apps  |
 | `docs`            | Design notes                              |
 
-## Getting started
+## Run everything in Docker
+
+Requires only Docker Desktop. One command, run in the repository's root, builds the images and starts PostgreSQL, the API, the operator UI and a simulator for each of the ten seeded machines:
+
+```bash
+docker compose up --build -d --wait
+```
+
+With Node.js installed, `npm run stack:up` does the same.
+
+Open `http://localhost:8080`. Every start of the API begins from the seed, because the simulated clock starts over with it, so `docker compose restart api` resets the demo (it restarts the simulators too). To take a machine offline, stop its simulator, and start it again to bring it back:
+
+```bash
+docker compose stop sim-lon-mill5-1
+docker compose start sim-lon-mill5-1
+```
+
+`docker compose down` (or `npm run stack:down`) stops everything; add `-v` to also delete the database. The stack uses the same database as the development setup below, and replaces its data with the seed when it starts, so don't run both at once. See "Containers" in [the design notes](docs/design-decisions.md) for how it fits together.
+
+## Development setup
 
 Requires Node.js 22.13+ and Docker Desktop.
 

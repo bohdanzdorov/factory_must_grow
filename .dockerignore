@@ -1,0 +1,15 @@
+# Kept out of the image build: installed and built in the image instead, local secrets, and
+# things the images don't need.
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+apps/backend/src/generated
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.vscode
+.claude
+**/*.log
