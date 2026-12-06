@@ -15,20 +15,9 @@ How it works, the rules it keeps, how it handles failures and what would change 
 
 ## Architecture
 
-```mermaid
-%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
-flowchart LR
-    Browser["Operator's browser"] -->|"polls every 2 s"| Web["web: nginx"]
-    Web -->|"/api"| API
-    Sims["10 machine simulators"] -->|"heartbeats, events"| API
-    API -.->|"commands, in the answer"| Sims
-    subgraph Backend["api container"]
-        API["Express API"]
-        Loops["Background loops"]
-    end
-    API --> DB[("PostgreSQL")]
-    Loops --> DB
-```
+<!-- Source: docs/diagrams/architecture.mmd; after editing it, regenerate the image with `npm run docs:diagrams`. -->
+
+![Architecture: the operator's browser talks to nginx, which passes /api requests to the Express API. Ten machine simulators send heartbeats and events to the API and get commands back. The API and its background loops share one PostgreSQL database.](docs/diagrams/architecture.svg)
 
 - **web** serves the React operator UI and passes `/api` requests to the API, so the browser sees one address.
 - **The API** routes orders, records approvals, and receives every machine's heartbeat (once a second) and events (job started, job completed, machine failure…). Commands for a machine (start a job, cancel it, fail, reset) go back in the answer to its heartbeat.

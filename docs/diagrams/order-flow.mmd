@@ -1,0 +1,10 @@
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
+flowchart TD
+    DRAFT -->|a machine fits| ROUTED
+    ROUTED -->|approved| APPROVED
+    APPROVED -->|JOB_STARTED| IN_PRODUCTION
+    IN_PRODUCTION -->|JOB_COMPLETED| COMPLETE
+    DRAFT -->|no machine fits| BLOCKED
+    IN_PRODUCTION -->|machine fails or job lost| BLOCKED
+    BLOCKED -->|reroute proposed| REROUTE_PENDING
+    REROUTE_PENDING -->|approved| APPROVED

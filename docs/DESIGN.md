@@ -44,18 +44,9 @@ On top of checking responses, many tests check the whole database afterwards (`t
 
 ## 3. How an order moves
 
-```mermaid
-%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
-flowchart LR
-    DRAFT -->|a machine fits| ROUTED
-    ROUTED -->|approved| APPROVED
-    APPROVED -->|JOB_STARTED| IN_PRODUCTION
-    IN_PRODUCTION -->|JOB_COMPLETED| COMPLETE
-    DRAFT -->|no machine fits| BLOCKED
-    IN_PRODUCTION -->|machine fails or job lost| BLOCKED
-    BLOCKED -->|reroute proposed| REROUTE_PENDING
-    REROUTE_PENDING -->|approved| APPROVED
-```
+<!-- Source: docs/diagrams/order-flow.mmd; after editing it, regenerate the image with `npm run docs:diagrams`. -->
+
+![Order statuses: DRAFT to ROUTED to APPROVED to IN_PRODUCTION to COMPLETE. DRAFT goes to BLOCKED when no machine fits, and IN_PRODUCTION goes to BLOCKED when its machine fails or the job is lost. BLOCKED goes to REROUTE_PENDING when a reroute is proposed, and REROUTE_PENDING goes to APPROVED when approved.](diagrams/order-flow.svg)
 
 The diagram shows the main path and a failure during production. Step by step:
 
@@ -94,27 +85,9 @@ A broken machine comes back with `MACHINE_RESET` (the operator's Reset, or a rea
 
 ### A failure, from start to finish
 
-```mermaid
-sequenceDiagram
-    participant A as Machine A
-    participant API as Backend
-    participant Op as Operator
-    participant B as Machine B
+<!-- Source: docs/diagrams/failure-sequence.mmd; after editing it, regenerate the image with `npm run docs:diagrams`. -->
 
-    A->>API: MACHINE_FAILURE event
-    Note over API: One transaction: A becomes ERROR, its job RELEASED,<br/>its open START_JOB cancelled, the order BLOCKED
-    API-->>A: 200 STORED
-    Note over API: Blocked-order retry, a second later: route again without A,<br/>book a PLANNED job on B, order REROUTE_PENDING
-    Op->>API: GET /api/reroutes (every 2 s)
-    API-->>Op: Released job, proposal on B, explanation
-    Op->>API: Approve
-    Note over API: Recheck B and its site, decision APPROVED, order APPROVED
-    Note over API: At the planned start the dispatcher queues START_JOB for B
-    B->>API: Heartbeat (IDLE)
-    API-->>B: Commands (START_JOB) and the clock
-    B->>API: JOB_STARTED event
-    Note over API: Job RUNNING, order IN_PRODUCTION, START_JOB confirmed
-```
+![A failure: machine A sends MACHINE_FAILURE, the backend releases its job and blocks the order in one transaction, the blocked-order retry books a reroute on machine B, the operator approves it on the reroutes screen, the dispatcher queues START_JOB for B at the planned start, B receives it with its next heartbeat and reports JOB_STARTED.](diagrams/failure-sequence.svg)
 
 ### What may degrade, and what must never break
 

@@ -29,7 +29,8 @@
     "db:generate": "npm run db:generate -w @factorymustgrow/backend",
     "db:deploy": "npm run db:deploy -w @factorymustgrow/backend",
     "db:seed": "npm run db:seed -w @factorymustgrow/backend",
-    "demo:reset": "npm run demo:reset -w @factorymustgrow/backend --"
+    "demo:reset": "npm run demo:reset -w @factorymustgrow/backend --",
+    "docs:diagrams": "node docs/diagrams/render.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

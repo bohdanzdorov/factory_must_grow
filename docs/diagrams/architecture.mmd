@@ -1,0 +1,11 @@
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
+flowchart LR
+    Browser["Operator's browser"] -->|"polls every 2 s"| Web["web: nginx"]
+    Web -->|"/api"| API
+    Sims["10 machine simulators"] -->|"heartbeats and events, commands in the answer"| API
+    subgraph Backend["api container"]
+        API["Express API"]
+        Loops["Background loops"]
+    end
+    API --> DB[("PostgreSQL")]
+    Loops --> DB

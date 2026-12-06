@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant A as Machine A
+    participant API as Backend
+    participant Op as Operator
+    participant B as Machine B
+
+    A->>API: MACHINE_FAILURE event
+    Note over API: One transaction: A becomes ERROR, its job RELEASED,<br/>its open START_JOB cancelled, the order BLOCKED
+    API-->>A: 200 STORED
+    Note over API: Blocked-order retry, a second later: route again without A,<br/>book a PLANNED job on B, order REROUTE_PENDING
+    Op->>API: GET /api/reroutes (every 2 s)
+    API-->>Op: Released job, proposal on B, explanation
+    Op->>API: Approve
+    Note over API: Recheck B and its site, decision APPROVED, order APPROVED
+    Note over API: At the planned start the dispatcher queues START_JOB for B
+    B->>API: Heartbeat (IDLE)
+    API-->>B: Commands (START_JOB) and the clock
+    B->>API: JOB_STARTED event
+    Note over API: Job RUNNING, order IN_PRODUCTION, START_JOB confirmed
