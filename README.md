@@ -6,6 +6,8 @@ Routes orders across a network of factories and stays correct when a machine fai
 
 > Work in progress. This is an independent personal project.
 
+How it works, the rules it keeps, how it handles failures and what would change at scale: [docs/DESIGN.md](docs/DESIGN.md).
+
 ## Repository layout
 
 | Path              | Purpose                                   |
@@ -14,7 +16,7 @@ Routes orders across a network of factories and stays correct when a machine fai
 | `apps/frontend`   | React operator UI                         |
 | `apps/simulator`  | Machine simulator                         |
 | `packages/shared` | Zod schemas and types shared by the apps  |
-| `docs`            | Design notes                              |
+| `docs`            | Design notes, starting at `DESIGN.md`     |
 
 ## Run everything in Docker
 
