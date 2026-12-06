@@ -4,54 +4,110 @@
 
 Routes orders across a network of factories and stays correct when a machine fails: no double-booking, no lost jobs, and human approval for every routing decision.
 
-> Work in progress. This is an independent personal project.
+> An independent personal project.
+
+- **Routes every order to the best machine and explains why.** Each decision lists every machine with its timing, its rank, or the reason it was ruled out.
+- **Nothing runs without an operator's approval**, including the new plan after a failure.
+- **When a machine breaks or goes silent, its work moves.** The jobs are released, never deleted, and a new machine is proposed for each order.
+- **A machine is never double-booked**, because the database itself refuses overlapping bookings, even when requests arrive at the same moment.
 
 How it works, the rules it keeps, how it handles failures and what would change at scale: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Repository layout
+## Architecture
 
-| Path              | Purpose                                   |
-| ----------------- | ----------------------------------------- |
-| `apps/backend`    | Express API, routing and failure handling |
-| `apps/frontend`   | React operator UI                         |
-| `apps/simulator`  | Machine simulator                         |
-| `packages/shared` | Zod schemas and types shared by the apps  |
-| `docs`            | Design notes, starting at `DESIGN.md`     |
+```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
+flowchart LR
+    Browser["Operator's browser"] -->|"polls every 2 s"| Web["web: nginx"]
+    Web -->|"/api"| API
+    Sims["10 machine simulators"] -->|"heartbeats, events"| API
+    API -.->|"commands, in the answer"| Sims
+    subgraph Backend["api container"]
+        API["Express API"]
+        Loops["Background loops"]
+    end
+    API --> DB[("PostgreSQL")]
+    Loops --> DB
+```
 
-## Run everything in Docker
+- **web** serves the React operator UI and passes `/api` requests to the API, so the browser sees one address.
+- **The API** routes orders, records approvals, and receives every machine's heartbeat (once a second) and events (job started, job completed, machine failure…). Commands for a machine (start a job, cancel it, fail, reset) go back in the answer to its heartbeat.
+- **Background loops** in the same process start approved jobs when their time comes, mark silent machines offline, and reroute orders that lost their machine.
+- **PostgreSQL** holds everything, including the commands waiting for each machine.
+- **Each simulator** pretends to be one machine's controller, in its own container (its own process, in development). The API can't tell it from a real machine.
 
-Requires only Docker Desktop. One command, run in the repository's root, builds the images and starts PostgreSQL, the API, the operator UI and a simulator for each of the ten seeded machines:
+The demo runs on a simulated clock, 60 times faster than real time: one real second is one simulated minute.
+
+Built with TypeScript throughout: Express 5, Prisma and PostgreSQL 17 on the backend, React 19 with Vite and TanStack Query in the UI, Zod schemas shared by every app, Vitest for tests, Docker Compose to run it all.
+
+## Quick start
+
+Requires Git and Docker Desktop, nothing else. Clone the repository and start everything with one command:
 
 ```bash
+git clone https://github.com/bohdanzdorov/factory_must_grow.git
+cd factory_must_grow
 docker compose up --build -d --wait
 ```
 
-With Node.js installed, `npm run stack:up` does the same.
+The first build takes a few minutes. Then open **http://localhost:8080**. The network map shows three sites (Hamburg, London, Kyiv) and their ten machines, all idle.
 
-Open `http://localhost:8080`. Every start of the API begins from the seed, because the simulated clock starts over with it, so `docker compose restart api` resets the demo (it restarts the simulators too). With Node.js installed, `npm run demo:reset -- --api http://localhost:8080` resets it without a restart (or `curl -X POST http://localhost:8080/api/demo/reset`). To take a machine offline, stop its simulator, and start it again to bring it back:
+It starts PostgreSQL, the API, the operator UI and one simulator per machine, loaded with the [seed data](docs/seed-data.md): 15 orders waiting to be routed.
 
-```bash
-docker compose stop sim-lon-mill5-1
-docker compose start sim-lon-mill5-1
-```
+Useful commands:
 
-`docker compose down` (or `npm run stack:down`) stops everything; add `-v` to also delete the database. The stack uses the same database as the development setup below, and replaces its data with the seed when it starts, so don't run both at once. See "Containers" in [the design notes](docs/design-decisions.md) for how it fits together.
+| To                                  | Run                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| Start the demo over from the seed   | `docker compose restart api` (restarts the simulators too)                    |
+| Take one machine offline, then back | `docker compose stop sim-ham-mill5-1`, `docker compose start sim-ham-mill5-1` |
+| Stop everything                     | `docker compose down` (add `-v` to delete the database too)                   |
+
+With Node.js installed, `npm run stack:up` and `npm run stack:down` start and stop the stack, and `npm run demo:reset -- --api http://localhost:8080` starts the demo over without restarting anything.
+
+The stack uses the same database as the development setup below and replaces its data with the seed when it starts, so don't run both at once. See "Containers" in [the design notes](docs/design-decisions.md) for how it fits together.
+
+## Demo: a machine fails and its work moves
+
+About 10 minutes, all in the browser. Start from a fresh stack (or start it over with `docker compose restart api`).
+
+1. **Route an order.** Open **Orders**, click **Bracket housing** (40 parts, 5-axis milling, shipped to Germany) and click **Route order**. It is proposed on **HAM-MILL5-1**, starting 2 simulated hours from now. The table below lists all ten machines: three more could make it (ranked by how much time they leave before the deadline), and six are ruled out as missing a capability.
+
+2. **Approve it** with **Approve**, before the 2-minute countdown runs out. The order becomes **Approved**. (If the countdown runs out, the proposal expires and the order goes back to Draft; route it again.)
+
+3. **Watch it start.** Open **Network** and click **Hamburg**. About 2 real minutes after routing, HAM-MILL5-1 turns **Running**, and so does its job. The job takes 8 real minutes (40 parts × 12 simulated minutes).
+
+4. **Break the machine.** While it runs, click **Inject failure** on HAM-MILL5-1. Within a couple of seconds it shows **Error**, and Recent events lists the machine failure.
+
+5. **Review the reroute.** The **Reroutes** link in the header now shows one waiting. Open it. The card shows the released job ("Was booked on HAM-MILL5-1 … It was taken off when that machine failed") and a new proposal on **HAM-MILL5-2**, whose explanation starts with "Machine HAM-MILL5-1 failed (ERROR)". In its table, HAM-MILL5-1 is now ruled out as unavailable. Click **Approve** (or **Approve instead** on another machine), again before its 2-minute countdown runs out.
+
+6. **See it on the timeline.** Open **Schedule**. HAM-MILL5-1 shows the released job as a red striped bar, and HAM-MILL5-2 shows the new one. About 2 real minutes after the failure, the new job starts running on HAM-MILL5-2.
+
+7. **Repair the machine.** Back on **Network**, in the Hamburg panel, click **Reset** on HAM-MILL5-1. It returns to **Idle** and can take work again.
+
+**Other failures to try:**
+
+- **A machine goes silent:** `docker compose stop sim-ham-mill5-2` stops its simulator. About 10 seconds later the machine is **Offline**, and any work it holds is rerouted the same way (after the demo above, the rerouted Bracket housing job, if it is still running). `docker compose start sim-ham-mill5-2` brings it back.
+- **A whole site goes down:** in a site's panel, click **Take site down**. Every job there is moved to a machine at another site, each waiting for approval, or its order becomes **Blocked** if no machine elsewhere fits. **Bring site up** brings it back.
+- **An order no machine can make:** route **Precision manifold** (no machine does both 5-axis milling and inspection) or **Express pin** (it can't reach the US in time). It becomes **Blocked**, with the reason for every machine.
 
 ## Development setup
 
 Requires Node.js 22.13+ and Docker Desktop.
 
-1. Install dependencies:
+1. Clone the repository and install dependencies:
 
    ```bash
+   git clone https://github.com/bohdanzdorov/factory_must_grow.git
+   cd factory_must_grow
    npm install
    ```
 
 2. Copy `apps/backend/.env.example` to `apps/backend/.env`, and `apps/simulator/.env.example` to `apps/simulator/.env`. The two `INGEST_TOKEN` values must match: it is the shared secret machines send with their heartbeats and events.
 
-3. Start PostgreSQL (exposed on `localhost:5433`), apply migrations and load the [seed data](docs/seed-data.md):
+3. Generate the database client, start PostgreSQL (exposed on `localhost:5433`), apply migrations and load the [seed data](docs/seed-data.md):
 
    ```bash
+   npm run db:generate
    npm run db:up
    npm run db:deploy
    npm run db:seed
@@ -95,6 +151,8 @@ Requires Node.js 22.13+ and Docker Desktop.
 
    Machines start OFFLINE after seeding and come online with their first heartbeat, so routing only uses machines whose simulator is running.
 
+The demo above works the same way at `http://localhost:5173`, **Inject failure** included. To make a machine go silent in development instead, start the machines one by one with `npm run sim` instead of `npm run sim:all` (`sim:all` runs them all in one terminal, so Ctrl+C stops all ten), then stop one with Ctrl+C in its own terminal.
+
 ## Running tests
 
 With PostgreSQL running (`npm run db:up`):
@@ -107,4 +165,23 @@ Tests use a separate database, `factorymustgrow_test`, which they create and mig
 
 Use `npm run test:watch -w @factorymustgrow/backend` to rerun tests on every change. Test files live in `apps/backend/test/`. The simulator's tests (`apps/simulator/test/`) need no database; run them alone with `npm test -w @factorymustgrow/simulator`.
 
-Run commands for the demo will be added as those parts are built.
+`npm run lint`, `npm run typecheck` and `npm run format:check` run the other checks, which CI also runs on every push.
+
+## Repository layout
+
+| Path              | Purpose                                   |
+| ----------------- | ----------------------------------------- |
+| `apps/backend`    | Express API, routing and failure handling |
+| `apps/frontend`   | React operator UI                         |
+| `apps/simulator`  | Machine simulator                         |
+| `packages/shared` | Zod schemas and types shared by the apps  |
+| `docs`            | Design notes                              |
+
+## Read more
+
+| To learn about                                         | Read                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------- |
+| The rules, the failure model, trade-offs, scaling      | [docs/DESIGN.md](docs/DESIGN.md)                     |
+| Every design decision, with its reasons and edge cases | [docs/design-decisions.md](docs/design-decisions.md) |
+| Which test proves which situation                      | [docs/test-scenarios.md](docs/test-scenarios.md)     |
+| The demo's sites, machines, orders and shipping times  | [docs/seed-data.md](docs/seed-data.md)               |

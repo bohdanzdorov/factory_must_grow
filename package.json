@@ -26,6 +26,7 @@
     "stack:up": "docker compose up --build -d --wait",
     "stack:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w @factorymustgrow/backend --",
+    "db:generate": "npm run db:generate -w @factorymustgrow/backend",
     "db:deploy": "npm run db:deploy -w @factorymustgrow/backend",
     "db:seed": "npm run db:seed -w @factorymustgrow/backend",
     "demo:reset": "npm run demo:reset -w @factorymustgrow/backend --"
