@@ -1,6 +1,7 @@
-import { NavLink, Outlet, useMatch } from 'react-router';
+import { NavLink, Outlet, useLocation, useMatch } from 'react-router';
 import { useReroutes } from '../../api/queries';
 import { tagTone } from '../../lib/tones';
+import { PageErrorBoundary } from '../general/PageErrorBoundary';
 import { SimulatedClock } from './SimulatedClock';
 
 // A tab in the header; the current page's tab is underlined in ink.
@@ -12,10 +13,12 @@ const navLinkClassName = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 // The frame around every page: the header with navigation and the simulated clock, closed off
-// by a double rule like the border of a drawing. The network map (the home page) fills the rest
-// of the window; other pages are centred.
+// by a double rule like the border of a drawing. The network map (the home page) fills the
+// rest of the window; other pages are centred. A page that crashes shows an error under the
+// header instead of blanking the app; going to another page starts afresh.
 export function Layout() {
   const isNetwork = useMatch({ path: '/', end: true }) !== null;
+  const { pathname } = useLocation();
   const waitingReroutes = useReroutes().data?.length ?? 0;
 
   return (
@@ -66,11 +69,15 @@ export function Layout() {
       </header>
       {isNetwork ? (
         <main className="relative flex-1">
-          <Outlet />
+          <PageErrorBoundary key={pathname}>
+            <Outlet />
+          </PageErrorBoundary>
         </main>
       ) : (
         <main className="mx-auto w-full max-w-6xl px-4 py-8">
-          <Outlet />
+          <PageErrorBoundary key={pathname}>
+            <Outlet />
+          </PageErrorBoundary>
         </main>
       )}
     </div>

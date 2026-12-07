@@ -1,5 +1,7 @@
 // Every machine routing considered: why the winner won and why the others lost (rule 4).
-// For a proposal, each other viable machine can be approved instead (`choice`).
+// For a proposal, each other viable machine can be approved instead (`choice`). The machine
+// the decision picked reads "Chosen", in green, only if the decision was approved; a rejected,
+// expired or superseded one only ever proposed it.
 import type { RoutingCandidate } from '@factorymustgrow/shared';
 import { formatDateTime, formatMinutes, rejectionReasonLabels } from '../../lib/format';
 
@@ -13,10 +15,13 @@ export interface CandidateChoice {
 export function CandidatesTable({
   candidates,
   chosenMachineId,
+  approved = false,
   choice,
 }: {
   candidates: RoutingCandidate[];
   chosenMachineId: string | null;
+  // Whether the decision was approved, so its machine got the work.
+  approved?: boolean;
   choice?: CandidateChoice;
 }) {
   return (
@@ -39,16 +44,26 @@ export function CandidatesTable({
         <tbody className="divide-y divide-rule bg-sheet">
           {candidates.map((candidate) => {
             const chosen = candidate.machineId === chosenMachineId;
+            // The live proposal, or the machine that got the work.
+            const highlighted = chosen && (approved || choice !== undefined);
             return (
-              <tr key={candidate.machineId} className={chosen ? 'bg-ok-wash' : undefined}>
+              <tr key={candidate.machineId} className={highlighted ? 'bg-ok-wash' : undefined}>
                 <td className="px-3 py-2 whitespace-nowrap">
                   <span className="font-mono font-medium">{candidate.machineId}</span>
                   <span className="ml-2 font-mono text-ink-muted">{candidate.siteId}</span>
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
                   {candidate.rank !== null ? (
-                    <span className={chosen ? 'font-semibold text-ok' : undefined}>
-                      {chosen ? (choice ? 'Proposed' : 'Chosen') : `Rank ${String(candidate.rank)}`}
+                    <span
+                      className={
+                        highlighted ? 'font-semibold text-ok' : chosen ? 'font-medium' : undefined
+                      }
+                    >
+                      {chosen
+                        ? approved
+                          ? 'Chosen'
+                          : 'Proposed'
+                        : `Rank ${String(candidate.rank)}`}
                     </span>
                   ) : (
                     <span className="text-ink-muted">

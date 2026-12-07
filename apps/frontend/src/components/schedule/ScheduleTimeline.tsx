@@ -7,7 +7,7 @@ import { MachineStatusBadge, SiteStatusBadge } from '../network/StatusBadges';
 import { JobBar, LANE_HEIGHT_PX } from './JobBar';
 
 // The label column and the track column, the same in every row so the tracks line up.
-const ROW_GRID = 'grid grid-cols-[12.5rem_1fr]';
+const ROW_GRID = 'grid grid-cols-[14.5rem_1fr]';
 
 const dayFormat = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',

@@ -161,6 +161,16 @@
   );
 }
 
+/* The "now" mark in the schedule's legend: short dashes like the timeline's now line. Drawn
+   with a gradient, as a dashed border this short shows as one solid dash. */
+.now-mark {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--color-fault) 0 3px,
+    transparent 3px 5px
+  );
+}
+
 /* Slowly turning dashed ring around the selected site on the map. */
 @keyframes turn {
   to {

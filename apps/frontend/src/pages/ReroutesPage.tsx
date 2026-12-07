@@ -15,7 +15,8 @@ export function ReroutesPage() {
   // list has loaded. Not on every poll, so the page doesn't jump while the operator reads.
   useEffect(() => {
     if (!loaded || !hash) return;
-    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: 'start' });
+    const anchor = anchorFromHash(hash);
+    if (anchor) document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
   }, [loaded, hash]);
 
   return (
@@ -45,4 +46,14 @@ export function ReroutesPage() {
       ))}
     </div>
   );
+}
+
+// The element id named after the # in the URL, or null when it isn't valid percent-encoding,
+// as in a hand-edited link: decodeURIComponent throws on that, which would stop the page.
+function anchorFromHash(hash: string): string | null {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return null;
+  }
 }

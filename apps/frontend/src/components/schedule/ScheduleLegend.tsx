@@ -13,7 +13,7 @@ export function ScheduleLegend() {
         </li>
       ))}
       <li className="flex items-center gap-1.5">
-        <span aria-hidden className="inline-block h-3 border-l-2 border-dashed border-fault" />
+        <span aria-hidden className="now-mark inline-block h-3.5 w-0.5" />
         Now
       </li>
     </ul>

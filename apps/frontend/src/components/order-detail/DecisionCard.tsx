@@ -45,6 +45,7 @@ export function DecisionCard({ decision }: { decision: RoutingDecision }) {
         <CandidatesTable
           candidates={decision.candidates}
           chosenMachineId={decision.chosenMachineId}
+          approved={decision.status === 'APPROVED'}
         />
       )}
     </section>

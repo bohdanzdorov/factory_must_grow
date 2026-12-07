@@ -28,7 +28,7 @@ export function SiteMarker({ site, machines, x, y, selected, onSelect }: Props) 
       tabIndex={0}
       aria-label={`${site.name}, ${siteStatusLabels[site.status]}`}
       aria-pressed={selected}
-      className="cursor-pointer outline-none"
+      className="group cursor-pointer outline-none"
       onClick={(event) => {
         // A click on the map's background closes the panel; this one must not reach it.
         event.stopPropagation();
@@ -43,6 +43,13 @@ export function SiteMarker({ site, machines, x, y, selected, onSelect }: Props) 
     >
       {/* A larger invisible circle makes the marker easier to hit. */}
       <circle r={24} className="fill-transparent" />
+      {/* A browser draws no usable focus outline around an SVG group, so the marker draws its
+          own ring when reached with the keyboard. */}
+      <circle
+        r={22}
+        className="hidden fill-none stroke-run group-focus-visible:inline"
+        strokeWidth={2}
+      />
 
       {selected && (
         <circle
