@@ -2,26 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "api",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "exec",
-        "-w",
-        "@factorymustgrow/backend",
-        "--",
-        "tsx",
-        "--conditions=development",
-        "src/index.ts"
-      ],
-      "port": 4000
-    },
-    {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "dev:frontend"
-      ],
+      "runtimeArgs": ["run", "dev:frontend"],
       "port": 5173
     }
   ]
