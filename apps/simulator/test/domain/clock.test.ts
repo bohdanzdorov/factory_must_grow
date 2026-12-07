@@ -23,4 +23,15 @@ describe('BackendClock', () => {
     expect(clock.scale).toBe(120);
     expect(clock.now().getTime()).toBe(T0 + 12 * MINUTE);
   });
+
+  it('returns how far a reading moved the clock from its estimate', () => {
+    const time = fakeRealTime(1_000_000);
+    const clock = BackendClock.fromState({ now: new Date(T0).toISOString(), scale: 60 }, time.now);
+
+    time.advance(1_000);
+    // Estimated T0 + 1 minute; the backend says it started over at T0.
+    const jump = clock.update({ now: new Date(T0).toISOString(), scale: 60 });
+
+    expect(jump).toBe(-MINUTE);
+  });
 });

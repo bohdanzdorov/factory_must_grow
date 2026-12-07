@@ -16,10 +16,15 @@ export class BackendClock {
     return new BackendClock(Date.parse(state.now), realNow(), state.scale, realNow);
   }
 
-  update(state: ClockState): void {
+  // Takes a fresh reading. Returns how far it moved the clock from the estimate, in simulated
+  // ms: a little either way from request delays, much more when the backend's clock started
+  // over (negative) or jumped ahead.
+  update(state: ClockState): number {
+    const estimate = this.now().getTime();
     this.simulatedAt = Date.parse(state.now);
     this.realAt = this.realNow();
     this.currentScale = state.scale;
+    return this.simulatedAt - estimate;
   }
 
   // Simulated milliseconds per real millisecond.

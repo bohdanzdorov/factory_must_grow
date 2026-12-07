@@ -22,6 +22,13 @@ export interface OutboxOptions {
   realNow?: () => number;
 }
 
+export interface FlushOptions {
+  // Real time (ms) after which no new send is started; the rest wait for the next flush.
+  until?: number;
+  // Try now even while waiting to retry: the last flush before the process stops.
+  force?: boolean;
+}
+
 export class Outbox {
   private readonly queue: MachineEventRequest[] = [];
   private nextSeq: number;
@@ -53,10 +60,11 @@ export class Outbox {
 
   // Sends queued events in order until one fails, then waits (with backoff) before trying
   // again. Returns at once while waiting, so a backend outage never delays heartbeats.
-  async flush(): Promise<void> {
-    if (this.realNow() < this.retryAt) return;
+  async flush({ until, force = false }: FlushOptions = {}): Promise<void> {
+    if (!force && this.realNow() < this.retryAt) return;
 
     for (let event = this.queue[0]; event; event = this.queue[0]) {
+      if (until !== undefined && this.realNow() >= until) return;
       try {
         await this.send(event);
       } catch (err) {

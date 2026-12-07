@@ -38,12 +38,15 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 
 ## Events
 
-| Scenario                                 | Expected result                   | Covered by                                                      |
-| ---------------------------------------- | --------------------------------- | --------------------------------------------------------------- |
-| Same event sent twice                    | The second has no effect          | `ingest.test.ts` (also two copies at the same moment)           |
-| Older event arrives after a newer one    | State is not overwritten          | `ingest.test.ts`, `machine-failure.test.ts`, `recovery.test.ts` |
-| Event retried after heartbeats continued | It is still processed             | `ingest.test.ts` (heartbeats don't move `lastSeq`)              |
-| Simulator restarts                       | Its new events are still accepted | `simulator/transport/outbox.test.ts`, `ingest.test.ts`          |
+| Scenario                                 | Expected result                   | Covered by                                                          |
+| ---------------------------------------- | --------------------------------- | ------------------------------------------------------------------- |
+| Same event sent twice                    | The second has no effect          | `ingest.test.ts` (also two copies at the same moment)               |
+| Older event arrives after a newer one    | State is not overwritten          | `ingest.test.ts`, `machine-failure.test.ts`, `recovery.test.ts`     |
+| Event retried after heartbeats continued | It is still processed             | `ingest.test.ts` (heartbeats don't move `lastSeq`)                  |
+| Simulator restarts                       | Its new events are still accepted | `simulator/transport/outbox.test.ts`, `ingest.test.ts`              |
+| Many events queued, or slow to deliver   | Heartbeats still go out on time   | `simulator/simulator.test.ts`, `simulator/transport/outbox.test.ts` |
+| Simulator stops while waiting to retry   | One last try before it exits      | `simulator/transport/outbox.test.ts`                                |
+| Simulator's `INGEST_TOKEN` is wrong      | One error that names the token    | `simulator/simulator.test.ts`                                       |
 
 ## Commands
 
@@ -145,4 +148,5 @@ Many failure tests also check the whole database with `helpers/consistency.ts`, 
 | Reset turned off (`DEMO_RESET_ENABLED=false`) | 404, and nothing changes                                   | `demo.test.ts`                  |
 | Heartbeat                                     | The answer carries the clock                               | `ingest.test.ts`                |
 | Clock starts over while a simulator runs      | It follows from the next heartbeat; jobs keep their length | `simulator/simulator.test.ts`   |
+| Clock starts over while a job runs            | The job keeps its remaining time                           | `simulator/simulator.test.ts`   |
 | `sim:all` starts a simulator                  | With the machine's site and id, at the same API            | `simulator/config/args.test.ts` |

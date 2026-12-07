@@ -4,7 +4,8 @@ import { ApiError } from '../../src/transport/api-client.js';
 import { Outbox, RETRY_FIRST_MS, RETRY_MAX_MS } from '../../src/transport/outbox.js';
 import { fakeRealTime, silentLogger } from '../helpers.js';
 
-function setup() {
+// sendMs: how much real time each send takes.
+function setup({ sendMs = 0 } = {}) {
   const time = fakeRealTime();
   // Every attempt is recorded; queued errors make the next attempts fail.
   const attempts: MachineEventRequest[] = [];
@@ -14,6 +15,7 @@ function setup() {
   const outbox = new Outbox({
     send: (event) => {
       attempts.push(event);
+      time.advance(sendMs);
       const failure = failures.shift();
       return failure ? Promise.reject(failure) : Promise.resolve();
     },
@@ -120,6 +122,36 @@ describe('Outbox', () => {
     time.advance(RETRY_FIRST_MS);
     await outbox.flush();
 
+    expect(attempts).toHaveLength(2);
+    expect(outbox.size).toBe(0);
+  });
+
+  it('starts no send after the given time, and leaves the rest for the next flush', async () => {
+    const { time, attempts, outbox } = setup({ sendMs: 600 });
+    outbox.add({ type: 'JOB_STARTED', payload: { jobId: 'j' } });
+    outbox.add({ type: 'JOB_COMPLETED', payload: { jobId: 'j' } });
+    outbox.add({ type: 'MACHINE_RESET', payload: {} });
+
+    // Sends start at 0 and 600 ms; the third would start at 1200 ms, after the limit.
+    await outbox.flush({ until: time.now() + 1_000 });
+    expect(attempts.map((e) => e.seq)).toEqual([1000, 1001]);
+    expect(outbox.size).toBe(1);
+
+    // Stopping there is not a failure: the next flush carries on at once.
+    await outbox.flush();
+    expect(attempts.map((e) => e.seq)).toEqual([1000, 1001, 1002]);
+  });
+
+  it('tries at once when forced, even while waiting to retry', async () => {
+    const { attempts, outbox, failNext } = setup();
+    outbox.add({ type: 'MACHINE_RESET', payload: {} });
+    failNext(new ApiError(503, 'unavailable'));
+    await outbox.flush();
+
+    await outbox.flush();
+    expect(attempts).toHaveLength(1);
+
+    await outbox.flush({ force: true });
     expect(attempts).toHaveLength(2);
     expect(outbox.size).toBe(0);
   });

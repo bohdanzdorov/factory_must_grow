@@ -76,8 +76,9 @@ async function main(): Promise<void> {
     }).catch(() => undefined);
   }
 
-  // One last try for events still queued; whatever doesn't make it is lost (see outbox.ts).
-  await outbox.flush();
+  // One last try for events still queued, even while waiting to retry; whatever doesn't make
+  // it is lost (see outbox.ts).
+  await outbox.flush({ force: true });
   logger.info({ undelivered: outbox.size }, 'Simulator stopped');
 }
 
