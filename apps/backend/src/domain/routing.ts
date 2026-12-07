@@ -232,11 +232,12 @@ function productionMs(machine: RoutingMachine, order: RoutingOrder): number {
 // overlapping any reservation. Reservations must be sorted by start time.
 //
 // It walks through the reservations, keeping `candidate` as the earliest start so far:
-//   - a reservation that ends before `candidate` is in the past for us: skip it;
+//   - a reservation that ends at or before `candidate` is in the past for us: skip it;
 //   - a reservation that starts after the job would finish leaves a big enough gap: done;
 //   - otherwise the job would overlap it, so move `candidate` to that reservation's end.
-// `Math.max` matters when reservations overlap each other: a short reservation inside a
-// longer one must not move `candidate` backwards.
+// The first rule also covers reservations that overlap each other: a short reservation inside
+// a longer one ends before `candidate`, which is already at the longer one's end, so it is
+// skipped and `candidate` never moves backwards.
 //
 // Ranges are half-open (the end time itself is free), so a job may start exactly when
 // another ends, and end exactly when another starts. The database constraint uses the
