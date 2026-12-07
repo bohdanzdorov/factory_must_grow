@@ -13,6 +13,24 @@ Routes orders across a network of factories and stays correct when a machine fai
 
 How it works, the rules it keeps, how it handles failures and what would change at scale: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Screenshots
+
+**The network.** Each site shows a square per machine, coloured by its live status. Clicking a site opens its machines, their jobs (a running job shows how far along it is), and buttons to inject a failure or take the site down.
+
+![The network map of Europe with the three sites, Hamburg, London and Kyiv. Hamburg's panel is open beside it: its lathe is running a job, 36% done, and one 5-axis mill is in Error.](docs/screenshots/network-map.png)
+
+**A routing decision, waiting for approval.** The explanation says why this machine was chosen; the table lists every machine with its timing and rank, or the reason it was ruled out. Any other viable machine can be approved instead.
+
+![The Impeller order, awaiting approval: proposed on LON-MILL5-1 with 14.1 days to spare, an approval countdown, and a table of every machine considered.](docs/screenshots/order-proposal.png)
+
+**A reroute after a failure.** HAM-MILL5-1 failed while running Bracket housing. The job was released, not deleted, and a new machine is proposed, again waiting for an operator.
+
+![The reroute review for Bracket housing: the released job that was booked on HAM-MILL5-1, and a new proposal on HAM-MILL5-2 with Approve and Reject buttons.](docs/screenshots/reroute-review.png)
+
+**The schedule.** One row per machine. Running jobs are striped blue, the released job is hatched red on the failed machine, its replacement waits for approval on HAM-MILL5-2, and the dashed line is now.
+
+![The schedule timeline for one day: running, planned, released and awaiting-approval jobs across the ten machines of the three sites.](docs/screenshots/schedule.png)
+
 ## Architecture
 
 <!-- Source: docs/diagrams/architecture.mmd; after editing it, regenerate the image with `npm run docs:diagrams`. -->
