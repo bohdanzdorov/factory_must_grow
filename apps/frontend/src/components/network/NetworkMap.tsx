@@ -1,11 +1,12 @@
-// The network as a map: the countries the network ships to are filled, and each site is a
-// marker showing its machines' live status. Plain SVG rendered by React; d3-geo only does
+// The network as a map, drawn like a chart: latitude and longitude lines over the sea, the
+// countries the network ships to tinted, and each site a marker showing its machines' live
+// status. Plain SVG rendered by React; d3-geo only does
 // the projection maths, and d3-zoom only tracks zoom and pan.
 //
 // Zooming scales the countries but not the markers: a marker is placed at its zoomed
 // position and keeps its size, so it stays readable and easy to click at any zoom.
 import type { Machine, MachineStatus, Site } from '@factorymustgrow/shared';
-import { geoPath, type GeoProjection } from 'd3-geo';
+import { geoGraticule10, geoPath, type GeoProjection } from 'd3-geo';
 import { zoomIdentity, type ZoomTransform } from 'd3-zoom';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { useCountries } from '../../hooks/useCountries';
@@ -13,9 +14,9 @@ import { useElementSize, type Size } from '../../hooks/useElementSize';
 import { MAX_ZOOM, MIN_ZOOM, useMapZoom, type MapZoom } from '../../hooks/useMapZoom';
 import { machineStatusLabels } from '../../lib/format';
 import { createProjection, numericCountryCode } from '../../lib/geo';
+import { machineTone, toneBackground } from '../../lib/tones';
 import { ErrorMessage } from '../general/ErrorMessage';
 import { SiteMarker } from './SiteMarker';
-import { machineDotBackground } from './status-colors';
 
 interface Props {
   sites: Site[];
@@ -78,6 +79,12 @@ export function NetworkMap({ sites, machines, destinations, selectedSiteId, onSe
     }));
   }, [projection, countries.data]);
 
+  // A line every 10° of latitude and longitude, drawn under the countries.
+  const graticulePath = useMemo(
+    () => (projection ? (geoPath(projection)(geoGraticule10()) ?? '') : ''),
+    [projection],
+  );
+
   const highlighted = useMemo(
     () => new Set(destinations.map(numericCountryCode).filter((code) => code !== undefined)),
     [destinations],
@@ -92,7 +99,7 @@ export function NetworkMap({ sites, machines, destinations, selectedSiteId, onSe
   }, [machines]);
 
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-sky-50">
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-paper">
       {size && projection && (
         <svg
           ref={svgRef}
@@ -105,6 +112,12 @@ export function NetworkMap({ sites, machines, destinations, selectedSiteId, onSe
           }}
         >
           <g transform={transform.toString()}>
+            <path
+              d={graticulePath}
+              className="fill-none stroke-ink/20"
+              strokeWidth={0.75}
+              vectorEffect="non-scaling-stroke"
+            />
             <CountryShapes countries={countryPaths} highlighted={highlighted} />
           </g>
           <g>
@@ -207,8 +220,8 @@ const CountryShapes = memo(function CountryShapes({
       <path
         key={country.id ?? country.name}
         d={country.d}
-        className={shipsHere ? 'fill-blue-100 stroke-blue-400' : 'fill-white stroke-slate-300'}
-        strokeWidth={shipsHere ? 1 : 0.5}
+        className={shipsHere ? 'fill-run-wash stroke-run/70' : 'fill-sheet stroke-ink/35'}
+        strokeWidth={shipsHere ? 1 : 0.6}
         // Borders stay hairlines however far the map is zoomed.
         vectorEffect="non-scaling-stroke"
       >
@@ -219,13 +232,13 @@ const CountryShapes = memo(function CountryShapes({
 });
 
 const ZOOM_BUTTON_CLASS_NAME =
-  'flex h-8 w-8 items-center justify-center text-lg leading-none text-slate-700 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent';
+  'flex h-8 w-8 items-center justify-center text-lg leading-none text-ink hover:enabled:bg-paper disabled:text-ink-faint';
 
 function ZoomControls({ mapZoom }: { mapZoom: MapZoom }) {
   const scale = mapZoom.transform.k;
 
   return (
-    <div className="absolute top-4 right-4 flex flex-col divide-y divide-slate-200 overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
+    <div className="sheet absolute top-4 right-4 flex flex-col divide-y divide-ink/30">
       <button
         type="button"
         onClick={mapZoom.zoomIn}
@@ -264,16 +277,17 @@ const LEGEND_STATUSES: MachineStatus[] = ['IDLE', 'RUNNING', 'ERROR', 'OFFLINE']
 
 function MapLegend() {
   return (
-    <div className="absolute bottom-4 left-4 space-y-1.5 rounded-md border border-slate-200 bg-white/90 px-3 py-2 text-xs text-slate-600 shadow-sm">
+    <div className="sheet absolute bottom-4 left-4 space-y-2 px-3 py-2 text-xs">
+      <div className="label">Legend</div>
       <div className="flex items-center gap-2">
-        <span className="inline-block h-3 w-4 rounded-sm border border-blue-400 bg-blue-100" />
+        <span className="inline-block h-3 w-4 border border-run/70 bg-run-wash" />
         Country we ship to
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>Machines:</span>
+        <span className="text-ink-muted">Machines:</span>
         {LEGEND_STATUSES.map((status) => (
           <span key={status} className="flex items-center gap-1">
-            <span className={`inline-block h-2 w-2 rounded-full ${machineDotBackground[status]}`} />
+            <span className={`inline-block h-2 w-2 ${toneBackground[machineTone[status]]}`} />
             {machineStatusLabels[status]}
           </span>
         ))}

@@ -16,12 +16,12 @@ export function OrderDetailPage() {
     return (
       <div className="space-y-3">
         <BackToOrdersLink />
-        <p className="text-slate-600">This order doesn't exist.</p>
+        <p className="text-ink-muted">This order doesn't exist.</p>
       </div>
     );
   }
   if (order.error) return <ErrorMessage error={order.error} />;
-  if (!order.data) return <p className="text-sm text-slate-500">Loading order…</p>;
+  if (!order.data) return <p className="text-sm text-ink-muted">Loading order…</p>;
 
   // The newest decision is the current one; older ones are history.
   const [current, ...history] = decisions.data ?? [];
@@ -35,12 +35,12 @@ export function OrderDetailPage() {
 
       {current ? (
         <div className="space-y-2">
-          <h2 className="text-sm font-semibold text-slate-500 uppercase">Current decision</h2>
+          <h2 className="label">Current decision</h2>
           <DecisionCard decision={current} />
         </div>
       ) : (
         decisions.data && (
-          <p className="text-sm text-slate-500">This order hasn't been routed yet.</p>
+          <p className="text-sm text-ink-muted">This order hasn't been routed yet.</p>
         )
       )}
 

@@ -36,8 +36,8 @@ export function JobBar({ placed, view }: { placed: PlacedJob; view: TimeWindow }
       title={description}
       aria-label={description}
       className={`absolute flex items-center overflow-hidden px-1.5 text-xs font-medium whitespace-nowrap hover:z-10 hover:brightness-95 ${barClassNames[kind]} ${
-        cutAtStart ? 'rounded-l-none border-l-0' : 'rounded-l'
-      } ${cutAtEnd ? 'rounded-r-none border-r-0' : 'rounded-r'}`}
+        cutAtStart ? 'border-l-0' : ''
+      } ${cutAtEnd ? 'border-r-0' : ''}`}
       style={{
         left: `${String(left)}%`,
         width: `max(3px, ${String(right - left)}%)`,

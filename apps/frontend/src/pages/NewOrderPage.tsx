@@ -21,11 +21,11 @@ export function NewOrderPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <BackToOrdersLink />
-      <h1 className="text-xl font-semibold">New order</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">New order</h1>
 
       {destinations.error && <ErrorMessage error={destinations.error} />}
       {(!destinations.data || defaultDeadline === null) && !destinations.error && (
-        <p className="text-sm text-slate-500">Loading…</p>
+        <p className="text-sm text-ink-muted">Loading…</p>
       )}
       {destinations.data && defaultDeadline !== null && (
         <NewOrderForm destinations={destinations.data} defaultDeadline={defaultDeadline} />

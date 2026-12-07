@@ -16,22 +16,19 @@ export function OrdersPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex items-center gap-4">
-          <h1 className="text-xl font-semibold">Orders</h1>
-          <Link
-            to="/orders/new"
-            className="rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800"
-          >
+          <h1 className="text-2xl font-semibold tracking-tight">Orders</h1>
+          <Link to="/orders/new" className="btn btn-primary">
             New order
           </Link>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <span className="text-slate-500">Status</span>
+          <span className="label">Status</span>
           <select
             value={status ?? ''}
             onChange={(event) => {
               setParams(event.target.value ? { status: event.target.value } : {});
             }}
-            className="rounded-md border border-slate-300 bg-white px-2 py-1.5"
+            className="input w-auto py-1.5"
           >
             <option value="">All</option>
             {OrderStatusSchema.options.map((option) => (
@@ -44,7 +41,7 @@ export function OrdersPage() {
       </div>
 
       {orders.error && <ErrorMessage error={orders.error} />}
-      {orders.isPending && <p className="text-sm text-slate-500">Loading orders…</p>}
+      {orders.isPending && <p className="text-sm text-ink-muted">Loading orders…</p>}
       {orders.data && <OrdersTable orders={orders.data} status={status} />}
     </div>
   );

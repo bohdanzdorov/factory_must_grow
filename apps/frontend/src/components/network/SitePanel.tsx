@@ -19,17 +19,17 @@ export function SitePanel({ siteId, onClose }: Props) {
   return (
     <aside
       aria-label="Site details"
-      className="flex h-full w-[28rem] shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white"
+      className="flex h-full w-[28rem] shrink-0 flex-col overflow-y-auto border-l border-ink bg-sheet"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
+      <div className="flex items-start justify-between gap-3 border-b border-ink/70 px-4 py-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-semibold">{site?.name ?? siteId}</h2>
+            <h2 className="text-xl font-semibold tracking-tight">{site?.name ?? siteId}</h2>
             {site && <SiteStatusBadge status={site.status} />}
           </div>
           {site && (
-            <p className="text-sm text-slate-500">
-              {site.city}, {site.country} · {site.id}
+            <p className="font-mono text-xs text-ink-muted">
+              {site.id} · {site.city}, {site.country}
             </p>
           )}
         </div>
@@ -38,7 +38,7 @@ export function SitePanel({ siteId, onClose }: Props) {
           onClick={onClose}
           aria-label="Close"
           title="Close (Esc)"
-          className="rounded-md px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          className="border border-transparent px-2 py-1 text-lg leading-none text-ink-muted hover:border-ink/40 hover:text-ink"
         >
           ×
         </button>
@@ -46,7 +46,7 @@ export function SitePanel({ siteId, onClose }: Props) {
 
       <div className="space-y-5 px-4 py-4">
         {queue.error && <ErrorMessage error={queue.error} />}
-        {queue.isPending && <p className="text-sm text-slate-500">Loading site…</p>}
+        {queue.isPending && <p className="text-sm text-ink-muted">Loading site…</p>}
 
         {site && (
           <div className="space-y-2">
@@ -57,7 +57,7 @@ export function SitePanel({ siteId, onClose }: Props) {
                 onClick={() => {
                   setStatus.mutate('DOWN');
                 }}
-                className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                className="btn btn-danger"
               >
                 {setStatus.isPending ? 'Taking site down…' : 'Take site down'}
               </button>
@@ -68,7 +68,7 @@ export function SitePanel({ siteId, onClose }: Props) {
                 onClick={() => {
                   setStatus.mutate('UP');
                 }}
-                className="rounded-md bg-green-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
+                className="btn btn-approve"
               >
                 {setStatus.isPending ? 'Bringing site up…' : 'Bring site up'}
               </button>
@@ -79,9 +79,9 @@ export function SitePanel({ siteId, onClose }: Props) {
 
         {site && (
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-slate-500 uppercase">Machines</h3>
+            <h3 className="label">Machines</h3>
             {site.machines.length === 0 && (
-              <p className="text-sm text-slate-500">This site has no machines.</p>
+              <p className="text-sm text-ink-muted">This site has no machines.</p>
             )}
             {site.machines.map((machine) => (
               <MachineSection key={machine.id} machine={machine} siteId={siteId} />

@@ -23,14 +23,14 @@ export function RerouteCard({
   return (
     <article
       id={rerouteAnchor(order.id)}
-      className={`scroll-mt-4 space-y-4 rounded-2xl border bg-slate-50 p-4 sm:p-5 ${
-        highlighted ? 'border-amber-400 ring-2 ring-amber-200' : 'border-slate-200'
+      className={`scroll-mt-4 space-y-4 border bg-paper p-4 sm:p-5 ${
+        highlighted ? 'border-wait ring-2 ring-wait/30' : 'border-ink/70'
       }`}
     >
       <div className="space-y-3">
         <Link
           to={`/orders/${order.id}`}
-          className="text-lg font-semibold text-blue-700 hover:underline"
+          className="text-xl font-semibold tracking-tight text-ink hover:underline"
         >
           {order.partName} × {order.quantity}
         </Link>
@@ -45,16 +45,16 @@ export function RerouteCard({
       </div>
 
       {releasedJob ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
-          <p className="font-medium">Released job</p>
+        <div className="space-y-1 border border-l-4 border-fault/60 border-l-fault bg-fault-wash px-4 py-3 text-sm">
+          <p className="label text-fault">Released job</p>
           <p>
-            Was booked on <span className="font-medium">{releasedJob.machineId}</span> at{' '}
+            Was booked on <span className="font-mono font-medium">{releasedJob.machineId}</span> at{' '}
             {releasedJob.siteId}, {formatDateTime(releasedJob.plannedStart)} –{' '}
             {formatDateTime(releasedJob.plannedEnd)}. It was taken off when that machine failed.
           </p>
         </div>
       ) : (
-        <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+        <p className="border border-rule bg-sheet px-4 py-3 text-sm text-ink-muted">
           No approved work was lost: the failed machine only held a proposal that nobody had
           approved yet.
         </p>

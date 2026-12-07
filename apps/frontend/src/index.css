@@ -1,16 +1,200 @@
 @import 'tailwindcss';
 
-body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+/* The look: an engineering drawing. Navy ink on warm paper with a faint grid, hairlines and
+   square corners; colour is kept for status, so a problem stands out.
+
+   Tailwind's own palette is switched off, so every colour in the app comes from this list. */
+@theme {
+  --color-*: initial;
+
+  --color-paper: #f3f0e8; /* page background */
+  --color-sheet: #fbfaf6; /* cards, panels, inputs */
+  --color-ink: #1d3557; /* text, borders, main buttons */
+  --color-ink-strong: #12243d; /* main buttons on hover */
+  --color-ink-muted: #56657a; /* secondary text */
+  --color-ink-faint: #9aa3ae; /* placeholders, decoration only */
+  --color-rule: #c9c2b0; /* hairlines between rows */
+  --color-rule-soft: #e4dfd2; /* the faintest lines */
+
+  /* Status colours, each with a pale wash for backgrounds. */
+  --color-run: #2b59c3; /* running */
+  --color-run-wash: #e4eaf8;
+  --color-ok: #22704f; /* idle, up, approved, complete */
+  --color-ok-strong: #1a5a3f;
+  --color-ok-wash: #e1efe7;
+  --color-fault: #b8402a; /* error, down, blocked, released */
+  --color-fault-wash: #f8e5df;
+  --color-wait: #87560c; /* needs an operator: proposals, reroutes */
+  --color-wait-wash: #f6ebd4;
+  --color-off: #5a626d; /* offline, expired, superseded */
+  --color-off-wash: #e8e6e0;
+
+  --font-sans: 'IBM Plex Sans Condensed', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
-/* A released job on the schedule timeline: red stripes, for work its machine's failure
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    /* Drawing paper: a fine grid every 24px and a stronger one every 120px. */
+    background-image:
+      linear-gradient(to right, rgb(29 53 87 / 0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(29 53 87 / 0.07) 1px, transparent 1px),
+      linear-gradient(to right, rgb(29 53 87 / 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(29 53 87 / 0.035) 1px, transparent 1px);
+    background-size:
+      120px 120px,
+      120px 120px,
+      24px 24px,
+      24px 24px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-run);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--color-ink-faint);
+  }
+}
+
+@layer components {
+  /* A small technical label, like a callout on a drawing: mono capitals after a short rule. */
+  .label {
+    @apply flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.12em] text-ink-muted uppercase;
+  }
+  .label::before {
+    content: '';
+    @apply h-px w-3 shrink-0 bg-current;
+  }
+
+  /* A card or panel: a sheet with an ink outline. */
+  .sheet {
+    @apply border border-ink/70 bg-sheet;
+  }
+
+  /* A status tag: square, outlined, mono capitals. Colours come from lib/tones.ts. */
+  .tag {
+    @apply inline-flex items-center gap-1 border px-1.5 font-mono text-[10.5px] leading-[18px] font-medium tracking-wider whitespace-nowrap uppercase;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply px-2.5 py-1 text-xs;
+  }
+  /* The main action on a screen. */
+  .btn-primary {
+    @apply border-ink bg-ink text-sheet hover:enabled:bg-ink-strong;
+  }
+  /* Approving: the one action that commits work to a machine. */
+  .btn-approve {
+    @apply border-ok bg-ok text-sheet hover:enabled:bg-ok-strong;
+  }
+  .btn-secondary {
+    @apply border-ink/70 bg-sheet text-ink hover:enabled:bg-paper;
+  }
+  /* Breaks something on purpose: a failure, a site taken down. */
+  .btn-danger {
+    @apply border-fault bg-sheet text-fault hover:enabled:bg-fault-wash;
+  }
+  /* A link to a page, styled as a button (a Link has no disabled state). */
+  a.btn-primary:hover {
+    @apply bg-ink-strong;
+  }
+
+  .input {
+    @apply w-full border border-ink/50 bg-sheet px-3 py-2 text-sm text-ink;
+  }
+
+  .link {
+    @apply font-medium text-run underline decoration-run/30 underline-offset-2 hover:decoration-run;
+  }
+
+  /* Tables: hairline rows, mono capitals in the header. */
+  .table-head {
+    @apply border-b border-ink/70 font-mono text-[11px] tracking-wider text-ink-muted uppercase;
+  }
+}
+
+/* A released job on the schedule timeline: vermilion hatching, for work its machine's failure
    took away. */
 .bar-released {
-  background-color: var(--color-red-50);
+  background-color: var(--color-fault-wash);
   background-image: repeating-linear-gradient(
     135deg,
-    var(--color-red-200) 0 4px,
-    transparent 4px 9px
+    rgb(184 64 42 / 0.35) 0 1.5px,
+    transparent 1.5px 6px
   );
+}
+
+/* A running job on the schedule timeline: solid blue with faint stripes drifting along it. */
+@keyframes drift {
+  to {
+    background-position: 24px 0;
+  }
+}
+.bar-running {
+  background-color: var(--color-run);
+  /* Two diagonal stripes per 24px tile, laid out so the tiles join seamlessly. */
+  background-image: linear-gradient(
+    45deg,
+    rgb(255 255 255 / 0.14) 25%,
+    transparent 25% 50%,
+    rgb(255 255 255 / 0.14) 50% 75%,
+    transparent 75%
+  );
+  background-size: 24px 24px;
+  animation: drift 1.2s linear infinite;
+}
+
+/* The track of a machine that can't take work (offline, broken, or its site down): grey
+   hatching, like a part of a drawing that is out of use. */
+.track-unavailable {
+  background-color: var(--color-off-wash);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgb(90 98 109 / 0.18) 0 1px,
+    transparent 1px 7px
+  );
+}
+
+/* Slowly turning dashed ring around the selected site on the map. */
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.turning {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: turn 14s linear infinite;
+}
+
+/* An expanding ring that fades out, around a site or machine that is down. */
+@keyframes alarm {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.alarm {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: alarm 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

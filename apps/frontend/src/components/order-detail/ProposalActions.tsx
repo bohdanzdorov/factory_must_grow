@@ -30,7 +30,7 @@ export function ProposalActions({ decision }: { decision: RoutingDecision }) {
       : undefined;
 
   return (
-    <div className="space-y-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
+    <div className="space-y-3 border border-l-4 border-wait/50 border-l-wait bg-wait-wash/60 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ExpiryCountdown decision={decision} />
         <div className="flex gap-2">
@@ -40,7 +40,7 @@ export function ProposalActions({ decision }: { decision: RoutingDecision }) {
             onClick={() => {
               approve.mutate(decision.id);
             }}
-            className="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
+            className="btn btn-approve"
           >
             {approve.isPending ? 'Approving…' : 'Approve'}
           </button>
@@ -50,7 +50,7 @@ export function ProposalActions({ decision }: { decision: RoutingDecision }) {
             onClick={() => {
               setRejecting((open) => !open);
             }}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+            className="btn btn-secondary"
           >
             Reject…
           </button>
@@ -73,16 +73,12 @@ export function ProposalActions({ decision }: { decision: RoutingDecision }) {
             maxLength={500}
             rows={2}
             required
-            className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="input"
             placeholder="For example: the customer prefers the London site"
           />
-          {reasonError && <p className="text-sm text-red-700">{reasonError}</p>}
+          {reasonError && <p className="text-sm text-fault">{reasonError}</p>}
           {reject.error && !reasonError && <ErrorMessage error={reject.error} />}
-          <button
-            type="submit"
-            disabled={busy || reason.trim() === ''}
-            className="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
-          >
+          <button type="submit" disabled={busy || reason.trim() === ''} className="btn btn-primary">
             {reject.isPending ? 'Rejecting…' : 'Reject proposal'}
           </button>
         </form>

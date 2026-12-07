@@ -92,17 +92,10 @@ export function NewOrderForm({
   const apiErrorHasNoField =
     create.error !== null && Object.keys(apiErrors).length === 0 ? create.error : null;
 
-  const inputClass = (field: Field) =>
-    `w-full rounded-md border bg-white px-3 py-2 text-sm ${
-      shown[field] ? 'border-red-400' : 'border-slate-300'
-    }`;
+  const inputClass = (field: Field) => `input ${shown[field] ? 'border-fault' : ''}`;
 
   return (
-    <form
-      onSubmit={submit}
-      noValidate
-      className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 sm:p-6"
-    >
+    <form onSubmit={submit} noValidate className="sheet space-y-5 p-4 sm:p-6">
       <div className="space-y-1">
         <label htmlFor="part-name" className="block text-sm font-medium">
           Part name
@@ -177,13 +170,13 @@ export function NewOrderForm({
                 onChange={() => {
                   toggleCapability(capability);
                 }}
-                className="h-4 w-4"
+                className="h-4 w-4 accent-ink"
               />
               {capabilityLabels[capability]}
             </label>
           ))}
         </div>
-        <p className="text-xs text-slate-500">One machine must have every capability you choose.</p>
+        <p className="text-xs text-ink-muted">One machine must have every capability you choose.</p>
         <FieldError id="capabilities-error" message={shown.requiredCapabilities} />
       </fieldset>
 
@@ -201,7 +194,7 @@ export function NewOrderForm({
           aria-describedby="deadline-hint deadline-error"
           className={`${inputClass('deadline')} sm:w-auto`}
         />
-        <p id="deadline-hint" className="text-xs text-slate-500">
+        <p id="deadline-hint" className="text-xs text-ink-muted">
           When the parts must arrive, in simulated time. It's now{' '}
           {time ? formatDateTime(new Date(time.now).toISOString()) : '…'}.
         </p>
@@ -211,11 +204,7 @@ export function NewOrderForm({
       {apiErrorHasNoField && <ErrorMessage error={apiErrorHasNoField} />}
 
       <div className="flex gap-3">
-        <button
-          type="submit"
-          disabled={create.isPending}
-          className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
-        >
+        <button type="submit" disabled={create.isPending} className="btn btn-primary">
           {create.isPending ? 'Creating…' : 'Create order'}
         </button>
         <button
@@ -223,7 +212,7 @@ export function NewOrderForm({
           onClick={() => {
             void navigate('/orders');
           }}
-          className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50"
+          className="btn btn-secondary"
         >
           Cancel
         </button>

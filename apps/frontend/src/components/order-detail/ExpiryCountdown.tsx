@@ -15,19 +15,17 @@ export function ExpiryCountdown({ decision }: { decision: RoutingDecision }) {
 
   if (realRemaining <= 0) {
     return (
-      <span className="text-sm font-medium text-red-700">
+      <span className="text-sm font-medium text-fault">
         Expired: approving will fail. Route the order again.
       </span>
     );
   }
 
   return (
-    <span
-      className={`text-sm ${realRemaining < 30_000 ? 'font-medium text-amber-800' : 'text-slate-700'}`}
-    >
+    <span className={`text-sm ${realRemaining < 30_000 ? 'font-medium text-wait' : 'text-ink'}`}>
       Approve within{' '}
-      <span className="font-semibold tabular-nums">{formatCountdown(realRemaining)}</span> (real
-      time)
+      <span className="font-mono font-medium tabular-nums">{formatCountdown(realRemaining)}</span>{' '}
+      (real time)
     </span>
   );
 }

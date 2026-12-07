@@ -11,10 +11,10 @@ export function DecisionCard({ decision }: { decision: RoutingDecision }) {
   const job = decision.jobs[0];
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+    <section className="sheet space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <DecisionStatusBadge status={decision.status} />
-        <span className="text-sm text-slate-500">
+        <span className="font-mono text-xs text-ink-muted">
           {decision.kind === 'REROUTE' ? 'Reroute' : 'Routing'} decision ·{' '}
           {formatDateTime(decision.createdAt)}
         </span>
@@ -32,7 +32,7 @@ export function DecisionCard({ decision }: { decision: RoutingDecision }) {
       )}
 
       {decision.rejectionNote && (
-        <p className="rounded-md bg-slate-100 px-3 py-2 text-sm">
+        <p className="border border-rule bg-paper px-3 py-2 text-sm">
           <span className="font-medium">Rejected because:</span> {decision.rejectionNote}
         </p>
       )}

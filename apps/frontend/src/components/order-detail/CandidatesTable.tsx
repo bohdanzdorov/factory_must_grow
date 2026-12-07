@@ -20,9 +20,9 @@ export function CandidatesTable({
   choice?: CandidateChoice;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200">
+    <div className="overflow-x-auto border border-ink/40">
       <table className="w-full text-left text-sm">
-        <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
+        <thead className="table-head bg-paper/60">
           <tr>
             <th className="px-3 py-2 font-medium">Machine</th>
             <th className="px-3 py-2 font-medium">Result</th>
@@ -36,38 +36,38 @@ export function CandidatesTable({
             )}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 bg-white">
+        <tbody className="divide-y divide-rule bg-sheet">
           {candidates.map((candidate) => {
             const chosen = candidate.machineId === chosenMachineId;
             return (
-              <tr key={candidate.machineId} className={chosen ? 'bg-green-50' : undefined}>
+              <tr key={candidate.machineId} className={chosen ? 'bg-ok-wash' : undefined}>
                 <td className="px-3 py-2 whitespace-nowrap">
-                  <span className="font-medium">{candidate.machineId}</span>
-                  <span className="ml-2 text-slate-400">{candidate.siteId}</span>
+                  <span className="font-mono font-medium">{candidate.machineId}</span>
+                  <span className="ml-2 font-mono text-ink-muted">{candidate.siteId}</span>
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
                   {candidate.rank !== null ? (
-                    <span className={chosen ? 'font-medium text-green-800' : undefined}>
+                    <span className={chosen ? 'font-semibold text-ok' : undefined}>
                       {chosen ? (choice ? 'Proposed' : 'Chosen') : `Rank ${String(candidate.rank)}`}
                     </span>
                   ) : (
-                    <span className="text-slate-500">
+                    <span className="text-ink-muted">
                       {candidate.rejectionReason
                         ? rejectionReasonLabels[candidate.rejectionReason]
                         : 'Rejected'}
                     </span>
                   )}
                 </td>
-                <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                <td className="px-3 py-2 font-mono whitespace-nowrap tabular-nums">
                   {formatDateTime(candidate.earliestStart)}
                 </td>
-                <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                <td className="px-3 py-2 font-mono whitespace-nowrap tabular-nums">
                   {formatDateTime(candidate.arrivalAt)}
                 </td>
                 <td
-                  className={`px-3 py-2 text-right whitespace-nowrap tabular-nums ${
+                  className={`px-3 py-2 text-right font-mono whitespace-nowrap tabular-nums ${
                     candidate.slackMinutes !== null && candidate.slackMinutes < 0
-                      ? 'text-red-700'
+                      ? 'text-fault'
                       : ''
                   }`}
                 >
@@ -83,7 +83,7 @@ export function CandidatesTable({
                         onClick={() => {
                           choice.onChoose(candidate.machineId);
                         }}
-                        className="rounded-md border border-green-700 bg-white px-2.5 py-1 text-xs font-medium text-green-800 hover:bg-green-50 disabled:opacity-50"
+                        className="btn btn-sm border-ok bg-sheet text-ok hover:enabled:bg-ok-wash"
                       >
                         {choice.choosingMachineId === candidate.machineId
                           ? 'Approving…'

@@ -32,14 +32,14 @@ export function ScheduleTimeline({ schedule, now }: { schedule: Schedule; now: n
         <div
           key={tick}
           aria-hidden
-          className={`absolute inset-y-0 w-px ${new Date(tick).getHours() === 0 ? 'bg-slate-300' : 'bg-slate-100'}`}
+          className={`absolute inset-y-0 w-px ${new Date(tick).getHours() === 0 ? 'bg-ink/30' : 'bg-rule-soft'}`}
           style={{ left: `${String(percentOf(view, tick))}%` }}
         />
       ))}
       {showNow && (
         <div
           aria-hidden
-          className="absolute inset-y-0 z-20 w-0.5 bg-red-500"
+          className="absolute inset-y-0 z-20 border-l-2 border-dashed border-fault"
           style={{ left: `${String(nowPercent)}%` }}
         />
       )}
@@ -47,10 +47,10 @@ export function ScheduleTimeline({ schedule, now }: { schedule: Schedule; now: n
   );
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="sheet overflow-x-auto">
       <div className="min-w-[52rem]">
-        <div className={`${ROW_GRID} border-b border-slate-200 text-xs text-slate-500`}>
-          <div className="px-3 py-2 font-medium uppercase">Machine</div>
+        <div className={`${ROW_GRID} border-b border-ink/70 font-mono text-[11px] text-ink-muted`}>
+          <div className="px-3 py-2 font-medium tracking-wider uppercase">Machine</div>
           <div className="relative h-8 overflow-hidden">
             {ticks.map((tick) => {
               const midnight = new Date(tick).getHours() === 0;
@@ -58,7 +58,7 @@ export function ScheduleTimeline({ schedule, now }: { schedule: Schedule; now: n
                 <span
                   key={tick}
                   className={`absolute top-0 flex h-full items-center border-l pl-1 tabular-nums ${
-                    midnight ? 'border-slate-300 font-semibold text-slate-700' : 'border-slate-200'
+                    midnight ? 'border-ink/50 font-medium text-ink' : 'border-rule'
                   }`}
                   style={{ left: `${String(percentOf(view, tick))}%` }}
                 >
@@ -69,7 +69,7 @@ export function ScheduleTimeline({ schedule, now }: { schedule: Schedule; now: n
             {showNow && (
               <span
                 aria-hidden
-                className="absolute top-0 z-20 h-full w-0.5 bg-red-500"
+                className="absolute top-0 z-20 h-full border-l-2 border-dashed border-fault"
                 style={{ left: `${String(nowPercent)}%` }}
               />
             )}
@@ -78,14 +78,14 @@ export function ScheduleTimeline({ schedule, now }: { schedule: Schedule; now: n
 
         {schedule.sites.map((site) => (
           <section key={site.id} aria-label={`Site ${site.name}`}>
-            <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-sm">
+            <div className="flex items-center gap-2 border-b border-ink/30 bg-paper px-3 py-1.5 text-sm">
               <span className="font-semibold">{site.name}</span>
-              <span className="text-slate-500">{site.id}</span>
+              <span className="font-mono text-xs text-ink-muted">{site.id}</span>
               <SiteStatusBadge status={site.status} />
             </div>
 
             {site.machines.length === 0 && (
-              <p className="border-b border-slate-100 px-3 py-2 text-sm text-slate-500">
+              <p className="border-b border-rule px-3 py-2 text-sm text-ink-muted">
                 This site has no machines.
               </p>
             )}
@@ -97,17 +97,17 @@ export function ScheduleTimeline({ schedule, now }: { schedule: Schedule; now: n
                 machine.status === 'ERROR' ||
                 machine.status === 'OFFLINE';
               return (
-                <div key={machine.id} className={`${ROW_GRID} border-b border-slate-100`}>
+                <div key={machine.id} className={`${ROW_GRID} border-b border-rule`}>
                   <div className="min-w-0 space-y-0.5 px-3 py-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium" title={machine.name}>
+                      <span className="truncate font-mono text-xs font-medium" title={machine.name}>
                         {machine.id}
                       </span>
                       <MachineStatusBadge status={machine.status} />
                     </div>
                   </div>
                   <div
-                    className={`relative overflow-hidden ${unavailable ? 'bg-slate-100' : ''}`}
+                    className={`relative overflow-hidden ${unavailable ? 'track-unavailable' : ''}`}
                     style={{ height: `${String(lanes * LANE_HEIGHT_PX + 4)}px` }}
                   >
                     {guides}

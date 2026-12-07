@@ -5,11 +5,11 @@ import type { QueueJob } from '@factorymustgrow/shared';
 export type BarKind = 'running' | 'approved' | 'proposed' | 'complete' | 'released';
 
 export const barClassNames: Record<BarKind, string> = {
-  running: 'border border-blue-700 bg-blue-600 text-white',
-  approved: 'border border-blue-300 bg-blue-100 text-blue-900',
-  proposed: 'border border-dashed border-blue-500 bg-white text-blue-800',
-  complete: 'border border-emerald-300 bg-emerald-50 text-emerald-900',
-  released: 'bar-released border border-red-300 text-red-800 line-through',
+  running: 'bar-running border border-run text-sheet',
+  approved: 'border border-ink/70 bg-sheet text-ink',
+  proposed: 'border border-dashed border-wait bg-wait-wash text-wait',
+  complete: 'border border-ok/50 bg-ok-wash text-ok',
+  released: 'bar-released border border-fault/70 text-fault line-through',
 };
 
 export const barLabels: Record<BarKind, string> = {

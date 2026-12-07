@@ -6,9 +6,9 @@ import { OrderStatusBadge } from '../general/OrderStatusBadge';
 // `status` is the active filter, used only to word the empty-list message.
 export function OrdersTable({ orders, status }: { orders: Order[]; status?: OrderStatus }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="sheet overflow-x-auto">
       <table className="w-full text-left text-sm">
-        <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
+        <thead className="table-head">
           <tr>
             <th className="px-4 py-2 font-medium">Part</th>
             <th className="px-4 py-2 text-right font-medium">Qty</th>
@@ -18,25 +18,22 @@ export function OrdersTable({ orders, status }: { orders: Order[]; status?: Orde
             <th className="px-4 py-2 font-medium">Status</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-rule">
           {orders.map((order) => (
-            <tr key={order.id} className="hover:bg-slate-50">
+            <tr key={order.id} className="hover:bg-paper/70">
               <td className="px-4 py-2 whitespace-nowrap">
-                <Link
-                  to={`/orders/${order.id}`}
-                  className="font-medium text-blue-700 hover:underline"
-                >
+                <Link to={`/orders/${order.id}`} className="link">
                   {order.partName}
                 </Link>
               </td>
-              <td className="px-4 py-2 text-right tabular-nums">{order.quantity}</td>
-              <td className="px-4 py-2 text-slate-600">
+              <td className="px-4 py-2 text-right font-mono tabular-nums">{order.quantity}</td>
+              <td className="px-4 py-2 text-ink-muted">
                 {order.requiredCapabilities.map((c) => capabilityLabels[c]).join(', ')}
               </td>
-              <td className="px-4 py-2 whitespace-nowrap tabular-nums">
+              <td className="px-4 py-2 font-mono whitespace-nowrap tabular-nums">
                 {formatDateTime(order.deadline)}
               </td>
-              <td className="px-4 py-2">{order.destination}</td>
+              <td className="px-4 py-2 font-mono">{order.destination}</td>
               <td className="px-4 py-2">
                 <OrderStatusBadge status={order.status} />
               </td>
@@ -44,7 +41,7 @@ export function OrdersTable({ orders, status }: { orders: Order[]; status?: Orde
           ))}
           {orders.length === 0 && (
             <tr>
-              <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+              <td colSpan={6} className="px-4 py-6 text-center text-ink-muted">
                 No orders{status ? ` with status "${orderStatusLabels[status]}"` : ''}.
               </td>
             </tr>

@@ -38,7 +38,7 @@ export function MachineActions({ machine, siteId }: { machine: Machine; siteId: 
             fail.reset();
             reset.mutate(machine.id);
           }}
-          className="rounded-md bg-slate-800 px-3 py-1 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+          className="btn btn-sm btn-primary"
         >
           {reset.isPending ? 'Resetting…' : 'Reset'}
         </button>
@@ -51,13 +51,13 @@ export function MachineActions({ machine, siteId }: { machine: Machine; siteId: 
             reset.reset();
             fail.mutate(machine.id);
           }}
-          className="rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+          className="btn btn-sm btn-danger"
         >
           {fail.isPending ? 'Sending…' : 'Inject failure'}
         </button>
       )}
       {(failOnItsWay || resetOnItsWay) && (
-        <p className="text-xs text-slate-500">Sent; waiting for the machine…</p>
+        <p className="text-xs text-ink-muted">Sent; waiting for the machine…</p>
       )}
       {fail.error && <ErrorMessage error={fail.error} />}
       {reset.error && <ErrorMessage error={reset.error} />}

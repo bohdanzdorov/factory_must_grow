@@ -9,16 +9,14 @@ export function DecisionHistory({ decisions }: { decisions: RoutingDecision[] })
 
   return (
     <div className="space-y-2">
-      <h2 className="text-sm font-semibold text-slate-500 uppercase">
-        Earlier decisions ({decisions.length})
-      </h2>
+      <h2 className="label">Earlier decisions ({decisions.length})</h2>
       {decisions.map((decision) => (
         <details key={decision.id} className="group">
-          <summary className="cursor-pointer text-sm text-slate-600 hover:text-slate-900">
+          <summary className="cursor-pointer text-sm text-ink-muted hover:text-ink">
             <span className="inline-flex flex-wrap items-center gap-2">
-              {formatDateTime(decision.createdAt)}
+              <span className="font-mono">{formatDateTime(decision.createdAt)}</span>
               <DecisionStatusBadge status={decision.status} />
-              {decision.chosenMachineId ?? 'No machine'}
+              <span className="font-mono">{decision.chosenMachineId ?? 'No machine'}</span>
             </span>
           </summary>
           <div className="mt-2">

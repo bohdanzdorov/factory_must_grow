@@ -2,7 +2,10 @@ import { Link } from 'react-router';
 
 export function BackToOrdersLink() {
   return (
-    <Link to="/orders" className="text-sm text-slate-500 hover:text-slate-900">
+    <Link
+      to="/orders"
+      className="font-mono text-xs tracking-wider text-ink-muted uppercase hover:text-ink"
+    >
       ← All orders
     </Link>
   );

@@ -16,8 +16,7 @@ import {
   type ScheduleRange,
 } from '../lib/schedule';
 
-const buttonClassName =
-  'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:opacity-50';
+const buttonClassName = 'btn btn-secondary';
 
 // The schedule timeline (W4-03). The window lives in the URL (?range=1d&start=…), so it
 // survives a refresh; without a start it follows the clock.
@@ -76,8 +75,8 @@ export function SchedulePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">Schedule</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-semibold tracking-tight">Schedule</h1>
+          <p className="font-mono text-xs text-ink-muted">
             {view
               ? `${formatDateTime(new Date(view.from).toISOString())} – ${formatDateTime(new Date(view.to).toISOString())}`
               : 'Reading the clock…'}
@@ -87,7 +86,7 @@ export function SchedulePage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <div role="group" aria-label="Range" className="flex">
-            {(Object.keys(SCHEDULE_RANGES) as ScheduleRange[]).map((option, index, all) => (
+            {(Object.keys(SCHEDULE_RANGES) as ScheduleRange[]).map((option, index) => (
               <button
                 key={option}
                 type="button"
@@ -95,9 +94,9 @@ export function SchedulePage() {
                 onClick={() => {
                   update({ range: option });
                 }}
-                className={`border border-slate-300 px-3 py-1.5 text-sm font-medium ${
-                  option === range ? 'bg-slate-800 text-white' : 'bg-white hover:bg-slate-50'
-                } ${index === 0 ? 'rounded-l-md' : '-ml-px'} ${index === all.length - 1 ? 'rounded-r-md' : ''}`}
+                className={`border border-ink/70 px-3 py-1.5 text-sm font-medium ${
+                  option === range ? 'bg-ink text-sheet' : 'bg-sheet hover:bg-paper'
+                } ${index === 0 ? '' : '-ml-px'}`}
               >
                 {SCHEDULE_RANGES[option].label}
               </button>
@@ -140,7 +139,7 @@ export function SchedulePage() {
       </div>
 
       {schedule.error && <ErrorMessage error={schedule.error} />}
-      {schedule.isPending && <p className="text-sm text-slate-500">Loading schedule…</p>}
+      {schedule.isPending && <p className="text-sm text-ink-muted">Loading schedule…</p>}
       {data && (
         <div className={`space-y-3 ${dimmed ? 'opacity-60' : ''}`}>
           <ScheduleTimeline schedule={data} now={now} />

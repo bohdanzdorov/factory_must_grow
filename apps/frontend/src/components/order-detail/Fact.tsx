@@ -2,7 +2,7 @@
 export function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
+      <dt className="font-mono text-[10.5px] tracking-wider text-ink-muted uppercase">{label}</dt>
       <dd className="font-medium">{value}</dd>
     </div>
   );

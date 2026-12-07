@@ -21,17 +21,17 @@ export function ReroutesPage() {
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold">Reroutes</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-2xl font-semibold tracking-tight">Reroutes</h1>
+        <p className="text-sm text-ink-muted">
           Orders whose machine failed, each with a proposed new machine. Approve it, approve another
           machine instead, or reject it and route the order again.
         </p>
       </div>
 
       {reroutes.error && <ErrorMessage error={reroutes.error} />}
-      {reroutes.isPending && <p className="text-sm text-slate-500">Loading reroutes…</p>}
+      {reroutes.isPending && <p className="text-sm text-ink-muted">Loading reroutes…</p>}
       {reroutes.data?.length === 0 && (
-        <p className="rounded-lg border border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
+        <p className="sheet px-4 py-6 text-center text-sm text-ink-muted">
           No reroutes waiting. When a machine fails, the orders it held show up here.
         </p>
       )}
